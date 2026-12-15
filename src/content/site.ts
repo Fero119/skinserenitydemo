@@ -4,6 +4,8 @@
  * and copy strictly from this file.
  */
 
+export const SITE_URL = 'https://skin-serenity-chi.vercel.app';
+
 export type DayKey = 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 
 export interface DailyHours {

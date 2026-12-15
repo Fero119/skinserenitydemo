@@ -1,8 +1,7 @@
 import { useEffect } from 'react';
+import { SITE_URL } from '../content/site';
 
-// TODO: replace with the clinic's confirmed production domain and verified OG image URL before launch
-const DEFAULT_OG_IMAGE_URL =
-  'https://skinserenityandwellness.com/images/og-share.webp';
+const DEFAULT_OG_IMAGE_URL = `${SITE_URL}/images/og-share.webp`;
 
 function upsertMetaTag(
   attribute: 'name' | 'property',
@@ -42,10 +41,9 @@ export function useDocumentMeta(
   useEffect(() => {
     document.title = title;
 
-    const canonicalUrl =
-      typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname}`
-        : 'https://skinserenityandwellness.com/';
+    const pathname =
+      typeof window !== 'undefined' ? window.location.pathname : '/';
+    const canonicalUrl = `${SITE_URL}${pathname === '/' ? '/' : pathname}`;
 
     upsertMetaTag('name', 'robots', 'noindex, nofollow');
     upsertMetaTag('name', 'description', description);

@@ -6,7 +6,7 @@ import * as THREE from 'three';
  * and pinches x and z gently toward the center so the silhouette is soft
  * and organic, never sharp.
  */
-export function createTeardropGeometry(radius = 0.68): THREE.BufferGeometry {
+export function createTeardropGeometry(radius = 0.48): THREE.BufferGeometry {
   const geometry = new THREE.SphereGeometry(radius, 128, 128);
   const pos = geometry.attributes.position;
 

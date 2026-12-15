@@ -64,7 +64,7 @@ function evaluateCapability(): SerenityDropCapability {
 
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number })
     .deviceMemory;
-  if (typeof deviceMemory === 'number' && deviceMemory <= 4) {
+  if (typeof deviceMemory === 'number' && deviceMemory < 4) {
     return {
       enabled: false,
       isMobile,

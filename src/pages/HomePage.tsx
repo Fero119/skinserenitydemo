@@ -43,27 +43,61 @@ import type { CategoryCardId } from '../three/SerenityDropScene';
 
 const SerenityDropScene = lazy(() => import('../three/SerenityDropScene'));
 
+const CATEGORY_TOP_BORDER_CLASS: Record<CategoryCardId, string> = {
+  'cat-injectables': 'border-t-[3px] border-t-[#C9D6CE]',
+  'cat-face-body': 'border-t-[3px] border-t-[#A4B7AB]',
+  'cat-wellness': 'border-t-[3px] border-t-[#7F9C8E]',
+};
+
 export function HomePage() {
   useDocumentMeta(seo.home.title, seo.home.description);
   const { openBookingChooser } = useBooking();
   const dropCapability = useSerenityDropCapability();
   const is3DActive = dropCapability.enabled;
 
+  const [sceneReady, setSceneReady] = useState(false);
   const [hoveredCategoryId, setHoveredCategoryId] =
     useState<CategoryCardId | null>(null);
-  const [finalRippleActive, setFinalRippleActive] = useState(false);
+  const [, setFinalRippleActive] = useState(false);
+
+  const useCanvasBackdrop = is3DActive && sceneReady;
 
   // Section refs for scroll-driven 3D story ("The Serenity Drop")
   const heroRef = useRef<HTMLElement | null>(null);
+  const heroH1Ref = useRef<HTMLHeadingElement | null>(null);
+  const heroTextColRef = useRef<HTMLDivElement | null>(null);
+  const heroRightColRef = useRef<HTMLDivElement | null>(null);
+  const heroMobileStageRef = useRef<HTMLDivElement | null>(null);
+
   const explorerRef = useRef<HTMLElement | null>(null);
+  const explorerCopyRef = useRef<HTMLDivElement | null>(null);
+  const explorerPanelRef = useRef<HTMLDivElement | null>(null);
+  const explorerMobileStageRef = useRef<HTMLDivElement | null>(null);
+
   const categoriesRef = useRef<HTMLElement | null>(null);
+  const categoriesHeaderRef = useRef<HTMLDivElement | null>(null);
+  const categoriesMobileStageRef = useRef<HTMLDivElement | null>(null);
+
   const providerRef = useRef<HTMLElement | null>(null);
+  const providerStageRef = useRef<HTMLDivElement | null>(null);
+  const providerTextColRef = useRef<HTMLDivElement | null>(null);
+  const providerMobileStageRef = useRef<HTMLDivElement | null>(null);
+
   const howRef = useRef<HTMLElement | null>(null);
   const reviewsRef = useRef<HTMLElement | null>(null);
+
   const vipRef = useRef<HTMLElement | null>(null);
+  const vipHeaderRef = useRef<HTMLDivElement | null>(null);
+  const vipCardsRef = useRef<HTMLDivElement | null>(null);
+  const vipDesktopStageRef = useRef<HTMLDivElement | null>(null);
+  const vipMobileStageRef = useRef<HTMLDivElement | null>(null);
+
   const faqRef = useRef<HTMLElement | null>(null);
   const locationRef = useRef<HTMLElement | null>(null);
+
   const finalCtaRef = useRef<HTMLElement | null>(null);
+  const finalStageRef = useRef<HTMLDivElement | null>(null);
+
   const newsletterRef = useRef<HTMLElement | null>(null);
 
   // Category card refs for 3D floating drops
@@ -86,18 +120,44 @@ export function HomePage() {
   const serenitySectionRefs = useMemo(
     () => ({
       hero: heroRef,
+      heroH1: heroH1Ref,
+      heroTextCol: heroTextColRef,
+      heroRightCol: heroRightColRef,
+      heroMobileStage: heroMobileStageRef,
+
       explorer: explorerRef,
+      explorerCopy: explorerCopyRef,
+      explorerPanel: explorerPanelRef,
+      explorerMobileStage: explorerMobileStageRef,
+
       categories: categoriesRef,
-      provider: providerRef,
-      vip: vipRef,
-      finalCta: finalCtaRef,
+      categoriesHeader: categoriesHeaderRef,
+      categoriesMobileStage: categoriesMobileStageRef,
       catCards: categoryRefs,
+
+      provider: providerRef,
+      providerStage: providerStageRef,
+      providerTextCol: providerTextColRef,
+      providerMobileStage: providerMobileStageRef,
+
+      vip: vipRef,
+      vipHeader: vipHeaderRef,
+      vipCards: vipCardsRef,
+      vipDesktopStage: vipDesktopStageRef,
+      vipMobileStage: vipMobileStageRef,
+
+      finalCta: finalCtaRef,
+      finalStage: finalStageRef,
     }),
     [categoryRefs]
   );
 
   const handleFinalRippleTrigger = useCallback((active: boolean) => {
     setFinalRippleActive(active);
+  }, []);
+
+  const handleSceneReady = useCallback(() => {
+    setSceneReady(true);
   }, []);
 
   const aestheticStatus = getOpenStatus(business.hours.aesthetic);
@@ -116,31 +176,37 @@ export function HomePage() {
             isMobile={dropCapability.isMobile}
             isSoftwareGl={dropCapability.isSoftwareGl}
             onFinalRippleTrigger={handleFinalRippleTrigger}
+            onReady={handleSceneReady}
           />
         </Suspense>
       )}
 
-      {/* 1. HERO (88vh desktop, auto mobile; transparent-ready when 3D runs) */}
+      {/* 1. HERO (88vh desktop, auto mobile; transparent when 3D backdrop is live) */}
       <section
         id="hero"
         ref={heroRef}
-        className={`relative z-10 flex items-center py-14 lg:min-h-[88vh] lg:py-20 ${
-          is3DActive
-            ? 'bg-gradient-to-b from-stone/45 to-linen/45'
+        className={`relative z-10 flex items-center ${
+          is3DActive ? 'pt-0 pb-14 lg:min-h-[88vh] lg:py-20' : 'py-14 lg:min-h-[88vh] lg:py-20'
+        } ${
+          useCanvasBackdrop
+            ? 'bg-transparent'
             : 'bg-gradient-to-b from-stone to-linen'
         }`}
       >
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-center gap-12 lg:grid-cols-[55fr_45fr] lg:gap-16">
-            {/* Left column (55%): soft translucent backdrop when 3D runs so contrast stays WCAG AA */}
+          {/* Mobile reserved 240px stage directly under header and above H1 */}
+          {is3DActive && (
             <div
-              className={`space-y-6 ${
-                is3DActive
-                  ? 'mt-44 rounded-[2px] bg-stone/92 p-6 sm:p-8 lg:mt-0 lg:p-9'
-                  : ''
-              }`}
-            >
-              <h1 tabIndex={-1} className="hero-enter-h1 max-w-[17ch]">
+              ref={heroMobileStageRef}
+              aria-hidden="true"
+              className="h-[240px] w-full lg:hidden"
+            />
+          )}
+
+          <div className="grid items-center gap-12 lg:grid-cols-[55fr_45fr] lg:gap-16">
+            {/* Left column (55%) */}
+            <div ref={heroTextColRef} className="space-y-6">
+              <h1 ref={heroH1Ref} tabIndex={-1} className="hero-enter-h1 max-w-[17ch]">
                 {homeCopy.hero.heading}
               </h1>
 
@@ -172,7 +238,10 @@ export function HomePage() {
             </div>
 
             {/* Right column (45%): empty visual area for 3D drop when active; hero-room.webp fallback otherwise */}
-            <div className="mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none">
+            <div
+              ref={heroRightColRef}
+              className="mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none"
+            >
               {is3DActive ? (
                 <div
                   aria-hidden="true"
@@ -203,23 +272,26 @@ export function HomePage() {
         </p>
       </div>
 
-      {/* 2. FIND TREATMENTS BY AREA (transparent-ready when 3D runs) */}
+      {/* 2. FIND TREATMENTS BY AREA (transparent when 3D backdrop is live) */}
       <section
         id="explorer"
         ref={explorerRef}
-        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
-          is3DActive ? 'bg-white/25' : 'bg-white'
-        }`}
+        className={`relative z-10 border-b border-linen ${
+          is3DActive ? 'pt-4 pb-20 lg:py-28' : 'py-20 lg:py-28'
+        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-white'}`}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-start gap-12 lg:grid-cols-[40fr_60fr] lg:gap-16">
+          {/* Mobile reserved 140px stage directly above section heading */}
+          {is3DActive && (
             <div
-              className={`space-y-5 ${
-                is3DActive
-                  ? 'mt-40 rounded-[2px] bg-white/92 p-6 sm:p-8 lg:mt-0'
-                  : ''
-              }`}
-            >
+              ref={explorerMobileStageRef}
+              aria-hidden="true"
+              className="mb-4 h-[140px] w-full lg:hidden"
+            />
+          )}
+
+          <div className="grid items-start gap-12 lg:grid-cols-[40fr_60fr] lg:gap-16">
+            <div ref={explorerCopyRef} className="space-y-5">
               <h2>{homeCopy.explorer.heading}</h2>
               <p className="prose-measure text-[16px] leading-[1.7] text-charcoal/90">
                 {homeCopy.explorer.body}
@@ -231,36 +303,41 @@ export function HomePage() {
               </div>
             </div>
 
-            <div
-              className={
-                is3DActive ? 'rounded-[2px] bg-white/90 p-5 sm:p-7' : ''
-              }
-            >
+            <div ref={explorerPanelRef}>
               <TreatmentExplorer />
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. CATEGORIES (transparent-ready when 3D runs; small drops float above cards on desktop) */}
+      {/* 3. CATEGORIES (3 drops float in 180px empty band above cards on desktop, 140px stage above heading on mobile) */}
       <section
         id="categories"
         ref={categoriesRef}
-        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
-          is3DActive ? 'bg-stone/30' : 'bg-stone'
-        }`}
+        className={`relative z-10 border-b border-linen ${
+          is3DActive ? 'pt-4 pb-20 lg:py-28' : 'py-20 lg:py-28'
+        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-stone'}`}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div
-            className={`mx-auto max-w-2xl text-center ${
-              is3DActive ? 'rounded-[2px] bg-stone/86 px-6 py-4' : ''
-            }`}
-          >
+          {/* Mobile reserved 140px stage directly above section heading */}
+          {is3DActive && (
+            <div
+              ref={categoriesMobileStageRef}
+              aria-hidden="true"
+              className="mb-2 h-[140px] w-full lg:hidden"
+            />
+          )}
+
+          <div ref={categoriesHeaderRef} className="mx-auto max-w-2xl text-center">
             <h2>{homeCopy.categories.heading}</h2>
             <CenteredSectionRule />
           </div>
 
-          <div className="mt-14 grid gap-8 md:grid-cols-3">
+          <div
+            className={`grid gap-8 md:grid-cols-3 ${
+              is3DActive ? 'mt-10 lg:mt-0 lg:pt-[180px]' : 'mt-14'
+            }`}
+          >
             {treatmentCategories.map((category) => {
               const items = getTreatmentsByCategory(category.slug);
               const examples = items
@@ -279,7 +356,9 @@ export function HomePage() {
                       prev === category.id ? null : prev
                     )
                   }
-                  className="card-interactive flex flex-col rounded-[2px] border border-linen bg-white"
+                  className={`card-interactive flex flex-col rounded-[2px] border border-linen bg-white ${
+                    CATEGORY_TOP_BORDER_CLASS[category.id]
+                  }`}
                 >
                   <IllustrativeImage
                     src={category.image.src}
@@ -319,65 +398,97 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. PROVIDER (transparent-ready when 3D runs; drop merges with thin forest ring on left) */}
+      {/* 4. PROVIDER (drop + thin forest ring live in the empty half beside the text, never under H2) */}
       <section
         id="provider"
         ref={providerRef}
-        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
-          is3DActive ? 'bg-white/25' : 'bg-white'
-        }`}
+        className={`relative z-10 border-b border-linen ${
+          is3DActive ? 'pt-4 pb-20 lg:py-28' : 'py-20 lg:py-28'
+        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-white'}`}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
+          {/* Mobile reserved 140px stage directly above section heading */}
+          {is3DActive && (
             <div
-              className={`lg:col-span-5 ${
-                is3DActive ? 'mt-40 lg:mt-0' : ''
-              }`}
-            >
+              ref={providerMobileStageRef}
+              aria-hidden="true"
+              className="mb-2 h-[140px] w-full lg:hidden"
+            />
+          )}
+
+          {is3DActive ? (
+            <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
+              {/* Empty visual half on desktop for the merged drop + thin forest ring */}
               <div
-                className={
-                  is3DActive ? 'rounded-[2px] bg-white/92 p-5 sm:p-6' : ''
-                }
-              >
-                <h2>{homeCopy.provider.heading}</h2>
-              </div>
-              {/* Open visual area below heading on desktop for the merged drop + forest torus ring */}
-              {is3DActive && (
-                <div aria-hidden="true" className="hidden h-72 lg:block" />
-              )}
-            </div>
-
-            <div
-              className={`space-y-6 lg:col-span-7 ${
-                is3DActive ? 'rounded-[2px] bg-white/90 p-6 sm:p-8' : ''
-              }`}
-            >
-              <p className="prose-measure text-[17px] leading-[1.7] text-charcoal">
-                {homeCopy.provider.body}
-              </p>
-
-              <ul className="space-y-2 border-t border-linen pt-5 text-[15px] text-charcoal/90">
-                {provider.credentials.map((credential) => (
-                  <li key={credential}>{credential}</li>
-                ))}
-              </ul>
-
-              <ClinicPhotoPlaceholder
-                ariaLabel={homeCopy.provider.portraitPlaceholder}
-                subtitle={homeCopy.provider.portraitPlaceholder}
-                className="aspect-[4/3] max-w-sm"
+                ref={providerStageRef}
+                aria-hidden="true"
+                className="hidden lg:col-span-5 lg:block lg:min-h-[460px]"
               />
 
-              <div>
-                <Link
-                  to="/about"
-                  className="inline-flex min-h-[44px] items-center font-serif text-[15px] tracking-[0.06em] uppercase text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
-                >
-                  {homeCopy.provider.linkLabel}
-                </Link>
+              {/* Complete provider text + H2 column on right half so the drop never sits under H2 */}
+              <div ref={providerTextColRef} className="space-y-6 lg:col-span-7">
+                <h2>{homeCopy.provider.heading}</h2>
+
+                <p className="prose-measure text-[17px] leading-[1.7] text-charcoal">
+                  {homeCopy.provider.body}
+                </p>
+
+                <ul className="space-y-2 border-t border-linen pt-5 text-[15px] text-charcoal/90">
+                  {provider.credentials.map((credential) => (
+                    <li key={credential}>{credential}</li>
+                  ))}
+                </ul>
+
+                <ClinicPhotoPlaceholder
+                  ariaLabel={homeCopy.provider.portraitPlaceholder}
+                  subtitle={homeCopy.provider.portraitPlaceholder}
+                  className="aspect-[4/3] max-w-sm"
+                />
+
+                <div>
+                  <Link
+                    to="/about"
+                    className="inline-flex min-h-[44px] items-center font-serif text-[15px] tracking-[0.06em] uppercase text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+                  >
+                    {homeCopy.provider.linkLabel}
+                  </Link>
+                </div>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
+              <div className="lg:col-span-5">
+                <h2>{homeCopy.provider.heading}</h2>
+              </div>
+
+              <div className="space-y-6 lg:col-span-7">
+                <p className="prose-measure text-[17px] leading-[1.7] text-charcoal">
+                  {homeCopy.provider.body}
+                </p>
+
+                <ul className="space-y-2 border-t border-linen pt-5 text-[15px] text-charcoal/90">
+                  {provider.credentials.map((credential) => (
+                    <li key={credential}>{credential}</li>
+                  ))}
+                </ul>
+
+                <ClinicPhotoPlaceholder
+                  ariaLabel={homeCopy.provider.portraitPlaceholder}
+                  subtitle={homeCopy.provider.portraitPlaceholder}
+                  className="aspect-[4/3] max-w-sm"
+                />
+
+                <div>
+                  <Link
+                    to="/about"
+                    className="inline-flex min-h-[44px] items-center font-serif text-[15px] tracking-[0.06em] uppercase text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+                  >
+                    {homeCopy.provider.linkLabel}
+                  </Link>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </section>
 
@@ -484,25 +595,44 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 7. VIP TEASER (transparent-ready when 3D runs; drop pulses 3x once at 50% in view) */}
+      {/* 7. VIP TEASER (drop sits in reserved stage above cards or in right margin on ultra-wide, never over a card) */}
       <section
         id="vip"
         ref={vipRef}
-        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
-          is3DActive ? 'bg-linen/30' : 'bg-linen'
-        }`}
+        className={`relative z-10 border-b border-linen ${
+          is3DActive ? 'pt-4 pb-20 lg:py-28' : 'py-20 lg:py-28'
+        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-linen'}`}
       >
         <div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
-          <div
-            className={`mx-auto max-w-3xl ${
-              is3DActive ? 'rounded-[2px] bg-linen/88 px-6 py-4' : ''
-            }`}
-          >
+          {/* Mobile reserved 140px stage directly above section heading */}
+          {is3DActive && (
+            <div
+              ref={vipMobileStageRef}
+              aria-hidden="true"
+              className="mb-2 h-[140px] w-full lg:hidden"
+            />
+          )}
+
+          <div ref={vipHeaderRef} className="mx-auto max-w-3xl">
             <h2 className="mx-auto max-w-[26ch]">{homeCopy.vip.heading}</h2>
             <CenteredSectionRule />
           </div>
 
-          <div className="mt-12 grid gap-8 md:grid-cols-3">
+          {/* Desktop reserved stage directly above the 3 tier cards (hidden on mobile so no empty spacer) */}
+          {is3DActive && (
+            <div
+              ref={vipDesktopStageRef}
+              aria-hidden="true"
+              className="hidden lg:block lg:h-[180px] lg:w-full"
+            />
+          )}
+
+          <div
+            ref={vipCardsRef}
+            className={`grid gap-8 md:grid-cols-3 ${
+              is3DActive ? 'mt-10 lg:mt-0' : 'mt-12'
+            }`}
+          >
             {vip.tiers.map((tier) => (
               <div
                 key={tier.id}
@@ -520,10 +650,7 @@ export function HomePage() {
           </div>
 
           <div className="mt-12">
-            <TapLink
-              to="/vip-program"
-              className={`btn-secondary ${is3DActive ? 'bg-linen/90' : ''}`}
-            >
+            <TapLink to="/vip-program" className="btn-secondary">
               {homeCopy.vip.ctaLabel}
             </TapLink>
           </div>
@@ -652,13 +779,13 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 10. FINAL CTA (forest band with CSS ripple continuation or still SVG ripple on reduced motion) */}
+      {/* 10. FINAL CTA (forest band with reserved drop/ripple landing zone directly ABOVE the H2) */}
       <section
         id="final-cta"
         ref={finalCtaRef}
-        className={`dark-surface relative z-10 overflow-hidden py-24 text-stone lg:py-32 ${
-          is3DActive ? 'bg-forest/88' : 'bg-forest'
-        }`}
+        className={`dark-surface relative z-10 overflow-hidden text-stone ${
+          is3DActive ? 'pt-4 pb-24 lg:pt-10 lg:pb-32' : 'py-24 lg:py-32'
+        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-forest'}`}
       >
         {/* Still concentric sage SVG ripple when prefers-reduced-motion is active */}
         {dropCapability.prefersReducedMotion && (
@@ -697,33 +824,17 @@ export function HomePage() {
           </svg>
         )}
 
-        {/* Soft CSS ripple across the band behind the H2 continued from the 3D drop impact */}
-        {is3DActive && finalRippleActive && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden"
-          >
-            <span
-              className="serenity-cta-ring"
-              style={{ animationDelay: '0ms' }}
-            />
-            <span
-              className="serenity-cta-ring"
-              style={{ animationDelay: '250ms' }}
-            />
-            <span
-              className="serenity-cta-ring"
-              style={{ animationDelay: '500ms' }}
-            />
-          </div>
-        )}
-
         <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6 lg:px-8">
-          <div
-            className={
-              is3DActive ? 'rounded-[2px] bg-forest/92 px-6 py-4' : ''
-            }
-          >
+          {/* Reserved landing & ripple zone directly ABOVE the H2 */}
+          {is3DActive && (
+            <div
+              ref={finalStageRef}
+              aria-hidden="true"
+              className="mb-2 h-[140px] w-full lg:mb-4 lg:h-[180px]"
+            />
+          )}
+
+          <div>
             <h2 className="text-stone">{homeCopy.finalCta.heading}</h2>
             <CenteredSectionRule tone="sage" />
           </div>
