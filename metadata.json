@@ -1,0 +1,6 @@
+{
+  "name": "Skin Serenity Aesthetics & Wellness",
+  "description": "Design concept for Skin Serenity Aesthetics & Wellness, a physician-founded medical spa in Bay Ridge, Brooklyn.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

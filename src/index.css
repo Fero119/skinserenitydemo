@@ -1,0 +1,191 @@
+@import "tailwindcss";
+
+@theme {
+  /* Sea glass at dusk colour palette */
+  --color-ink: #14262B;
+  --color-mist: #F1F5F3;
+  --color-pearl: #FFFFFF;
+  --color-seaglass: #A9CFC3;
+  --color-tide: #2F5D62;
+  --color-rose: #B83A52;
+  --color-rose-hover: #9C2E43;
+
+  /* Typography */
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Figtree", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Type scale (1.25 ratio: 18, 22, 28, 35, 44, 55px) */
+  --text-step-0: 1.125rem;
+  --text-step-1: 1.375rem;
+  --text-step-2: 1.75rem;
+  --text-step-3: 2.1875rem;
+  --text-step-4: 2.75rem;
+  --text-step-5: 3.4375rem;
+
+  /* Shape tokens */
+  --radius-card: 16px;
+  --radius-media: 28px;
+
+  /* Floating UI shadow only */
+  --shadow-floating: 0 12px 32px -8px rgba(20, 38, 43, 0.14), 0 4px 12px -4px rgba(20, 38, 43, 0.08);
+  --shadow-mobile-bar: 0 -8px 24px -6px rgba(20, 38, 43, 0.12), 0 -2px 6px -2px rgba(20, 38, 43, 0.06);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-mist);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.6;
+    scroll-padding-top: 96px;
+    scroll-padding-bottom: 96px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  @media (min-width: 768px) {
+    html {
+      font-size: 18px;
+    }
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-mist);
+    color: var(--color-ink);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-serif);
+    font-optical-sizing: auto;
+    font-weight: 500;
+    line-height: 1.18;
+    color: inherit;
+    text-wrap: balance;
+  }
+
+  h1 {
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    letter-spacing: -0.01em;
+  }
+
+  /* High-contrast visible focus ring (WCAG 2.2 AA): tide on light surfaces (6.67:1+), seaglass on ink (9.24:1) */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid var(--color-tide);
+    outline-offset: 2px;
+  }
+
+  .bg-ink a:focus-visible,
+  .bg-ink button:focus-visible,
+  .bg-ink input:focus-visible,
+  .bg-ink [tabindex]:focus-visible {
+    outline: 3px solid var(--color-seaglass);
+    outline-offset: 2px;
+  }
+
+  /* Programmatically focused page H1 after route transitions stays clean without visual ring unless keyboard focused */
+  h1[tabindex="-1"]:focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+.hero-grain {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 240 240' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.04;
+}
+
+/* Initial hidden states for Hero orchestrated entrance (only when motion is allowed, preventing any flash) */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-h1-line-inner {
+    transform: translateY(105%);
+    will-change: transform;
+  }
+
+  .hero-sub {
+    opacity: 0;
+    transform: translateY(16px);
+    will-change: transform, opacity;
+  }
+
+  .hero-actions {
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  .hero-trust {
+    opacity: 0;
+    will-change: opacity;
+  }
+
+  .hero-image-reveal {
+    clip-path: inset(100% 0 0 0);
+    will-change: clip-path;
+  }
+
+  .hero-status-card {
+    opacity: 0;
+    transform: translateX(12px);
+    will-change: transform, opacity;
+  }
+}
+
+/* Category & VIP tier cards: pointer-only calm lift (4px) and tide border shift (200ms) */
+.card-interactive {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Category card image zoom: pointer-only 1.04 scale over 400ms inside overflow-hidden frame */
+.card-image-zoom {
+  transition: transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .card-interactive:hover {
+    transform: translateY(-4px);
+    border-color: var(--color-tide);
+  }
+
+  .group:hover .card-image-zoom {
+    transform: scale(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-interactive,
+  .card-image-zoom {
+    transition: none;
+  }
+}
+
+/* Subtle abstract water-caustic backdrop for dark CTA bands (high text contrast preserved) */
+.cta-water-caustics {
+  background-image:
+    radial-gradient(ellipse 65% 80% at 78% 35%, rgba(169, 207, 195, 0.16) 0%, rgba(47, 93, 98, 0.08) 46%, transparent 74%),
+    radial-gradient(ellipse 48% 60% at 22% 72%, rgba(169, 207, 195, 0.11) 0%, transparent 65%),
+    radial-gradient(ellipse 85% 95% at 50% 50%, transparent 45%, rgba(10, 22, 26, 0.55) 100%);
+}
+
+/* Subtle frosted sea-glass ambient backdrop for light editorial bands */
+.texture-seaglass-subtle {
+  background-image:
+    radial-gradient(circle at 88% 18%, rgba(169, 207, 195, 0.22) 0%, transparent 42%),
+    radial-gradient(circle at 12% 84%, rgba(169, 207, 195, 0.16) 0%, transparent 38%),
+    radial-gradient(circle at 72% 82%, rgba(184, 58, 82, 0.05) 0%, transparent 26%);
+}

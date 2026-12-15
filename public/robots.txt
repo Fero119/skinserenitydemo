@@ -1,0 +1,3 @@
+# Demo redesign — keep search indexing disabled until clinic approval
+User-agent: *
+Disallow: /
