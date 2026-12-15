@@ -6,78 +6,55 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { ConsultationInterest } from '../content/site';
 
-export interface OpenBookingOptions {
-  initialInterest?: ConsultationInterest;
-  startInForm?: boolean;
+export type ConsultationInterest =
+  | 'Injectables & Fillers'
+  | 'Face & Body'
+  | 'Health & Wellness'
+  | 'VIP membership'
+  | 'Not sure yet';
+
+interface OpenBookingOptions {
   returnFocusEl?: HTMLElement | null;
+  treatmentName?: string;
+  initialInterest?: ConsultationInterest;
 }
 
 interface BookingContextValue {
   isOpen: boolean;
-  initialInterest: ConsultationInterest | null;
-  startInForm: boolean;
-  openBookingChooser: (options?: OpenBookingOptions | unknown) => void;
+  preselectedInterest: ConsultationInterest | null;
+  openBookingChooser: (options?: OpenBookingOptions) => void;
   closeBookingChooser: () => void;
 }
 
 const BookingContext = createContext<BookingContextValue | null>(null);
 
-function isBookingOptions(value: unknown): value is OpenBookingOptions {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    ('initialInterest' in value ||
-      'startInForm' in value ||
-      'returnFocusEl' in value)
-  );
-}
-
 export function BookingProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
-  const [initialInterest, setInitialInterest] =
+  const [preselectedInterest, setPreselectedInterest] =
     useState<ConsultationInterest | null>(null);
-  const [startInForm, setStartInForm] = useState(false);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
-  const openBookingChooser = useCallback((options?: OpenBookingOptions | unknown) => {
-    if (isBookingOptions(options)) {
-      previousFocusRef.current =
-        options.returnFocusEl ??
-        (document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null);
-      setInitialInterest(options.initialInterest ?? null);
-      setStartInForm(options.startInForm ?? false);
-    } else {
-      previousFocusRef.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      setInitialInterest(null);
-      setStartInForm(false);
-    }
+  const openBookingChooser = useCallback((options?: OpenBookingOptions) => {
+    returnFocusRef.current =
+      options?.returnFocusEl ?? (document.activeElement as HTMLElement | null);
+    setPreselectedInterest(options?.initialInterest ?? null);
     setIsOpen(true);
   }, []);
 
   const closeBookingChooser = useCallback(() => {
     setIsOpen(false);
-    const trigger = previousFocusRef.current;
-    previousFocusRef.current = null;
-    if (trigger && trigger.isConnected) {
-      requestAnimationFrame(() => {
-        trigger.focus();
-      });
-    }
+    const target = returnFocusRef.current;
+    requestAnimationFrame(() => {
+      target?.focus();
+    });
   }, []);
 
   return (
     <BookingContext.Provider
       value={{
         isOpen,
-        initialInterest,
-        startInForm,
+        preselectedInterest,
         openBookingChooser,
         closeBookingChooser,
       }}
@@ -87,10 +64,10 @@ export function BookingProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useBooking() {
+export function useBooking(): BookingContextValue {
   const ctx = useContext(BookingContext);
   if (!ctx) {
-    throw new Error('useBooking must be used inside BookingProvider');
+    throw new Error('useBooking must be used within BookingProvider');
   }
   return ctx;
 }

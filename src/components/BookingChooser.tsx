@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { AnimatePresence, motion } from 'motion/react';
-import { ExternalLink, Phone, X } from 'lucide-react';
-import {
-  bookingChooserCopy,
-  business,
-  consultationFormCopy,
-  getVagaroLinks,
-} from '../content/site';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowUpRight, Phone, X } from 'lucide-react';
+import { business } from '../content/site';
 import { useBooking } from '../context/BookingContext';
 import { trackEvent } from '../lib/analytics';
 import { getOpenStatus } from '../utils/hours';
 import { ConsultationRequestForm } from './ConsultationRequestForm';
+import { TapAnchor, TapButton } from './MotionPrimitives';
 import { TrackedLink } from './TrackedLink';
-import { VagaroLink } from './VagaroLink';
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   const selector =
@@ -21,37 +16,39 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(selector));
 }
 
-export function BookingChooser() {
-  const { pathname } = useLocation();
-  const { isOpen, initialInterest, startInForm, closeBookingChooser } =
-    useBooking();
-  const [viewOverride, setViewOverride] = useState<'chooser' | 'form' | null>(
-    null
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
-  const [isMobile, setIsMobile] = useState(false);
-  const dialogRef = useRef<HTMLDivElement | null>(null);
-
-  const view: 'chooser' | 'form' =
-    viewOverride ?? (startInForm ? 'form' : 'chooser');
 
   useEffect(() => {
-    const media = window.matchMedia('(max-width: 639px)');
-    const update = () => setIsMobile(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (event: MediaQueryListEvent) =>
+      setIsMobile(event.matches);
+    setIsMobile(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Reset manual view override whenever modal closes
+  return isMobile;
+}
+
+export function BookingChooser() {
+  const { isOpen, preselectedInterest, closeBookingChooser } = useBooking();
+  const { pathname } = useLocation();
+  const prefersReducedMotion = useReducedMotion();
+  const isMobile = useIsMobileViewport();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState<'choose' | 'form'>('choose');
+
   useEffect(() => {
     if (!isOpen) {
-      setViewOverride(null);
+      setView('choose');
+      return;
     }
-  }, [isOpen]);
 
-  // Move focus into dialog on open and when switching between chooser and form views
-  useEffect(() => {
-    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
     const focusTimer = requestAnimationFrame(() => {
       if (dialogRef.current) {
@@ -59,16 +56,6 @@ export function BookingChooser() {
         focusables[0]?.focus();
       }
     });
-
-    return () => cancelAnimationFrame(focusTimer);
-  }, [isOpen, view]);
-
-  // Trap focus, handle Escape, and lock body scroll while open
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -102,254 +89,200 @@ export function BookingChooser() {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      cancelAnimationFrame(focusTimer);
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, closeBookingChooser]);
 
-  const now = new Date();
-  const aestheticStatus = getOpenStatus(
-    business.hours.aesthetic,
-    now,
-    business.timezone,
-    { variant: 'detailed' }
-  );
-  const medicalStatus = getOpenStatus(
-    business.hours.medical,
-    now,
-    business.timezone,
-    { variant: 'detailed' }
-  );
+  const aestheticStatus = getOpenStatus(business.hours.aesthetic);
+  const medicalStatus = getOpenStatus(business.hours.medical);
 
-  const vagaroBookLink = getVagaroLinks().find((link) => link.key === 'book');
+  const panelInitial = prefersReducedMotion
+    ? { opacity: 0 }
+    : isMobile
+      ? { opacity: 0, y: 48 }
+      : { opacity: 0, scale: 0.97 };
 
-  const handleOpenAestheticForm = () => {
-    trackEvent('booking_cta_click', {
-      page: pathname,
-      destination: 'aesthetic_form',
-    });
-    setViewOverride('form');
-  };
+  const panelAnimate = prefersReducedMotion
+    ? { opacity: 1 }
+    : isMobile
+      ? { opacity: 1, y: 0 }
+      : { opacity: 1, scale: 1 };
 
-  const handleZocdocClick = () => {
-    trackEvent('booking_cta_click', {
-      page: pathname,
-      destination: 'zocdoc',
-    });
-  };
-
-  const handlePhoneClick = () => {
-    trackEvent('booking_cta_click', {
-      page: pathname,
-      destination: 'phone',
-    });
-  };
+  const panelExit = prefersReducedMotion
+    ? { opacity: 0 }
+    : isMobile
+      ? { opacity: 0, y: 48 }
+      : { opacity: 0, scale: 0.97 };
 
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6">
-          {/* Overlay fades */}
+        <div className="fixed inset-0 z-50 flex items-end justify-center sm:p-6 md:items-center">
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: prefersReducedMotion ? 0 : 0.2 }}
             onClick={closeBookingChooser}
+            className="fixed inset-0 bg-charcoal/45"
             aria-hidden="true"
-            className="fixed inset-0 bg-ink/50 backdrop-blur-[2px]"
           />
 
-          {/* Panel: slides up from bottom on mobile; scales 0.96 -> 1 on desktop */}
           <motion.div
             ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="booking-chooser-title"
-            initial={
-              isMobile
-                ? { opacity: 0, y: 40 }
-                : { opacity: 0, scale: 0.96 }
-            }
-            animate={
-              isMobile
-                ? { opacity: 1, y: 0 }
-                : { opacity: 1, scale: 1 }
-            }
-            exit={
-              isMobile
-                ? { opacity: 0, y: 40 }
-                : { opacity: 0, scale: 0.96 }
-            }
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-[28px] border border-ink/10 bg-pearl p-6 pb-[max(2rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-floating)] sm:rounded-[28px] sm:p-8"
+            initial={panelInitial}
+            animate={panelAnimate}
+            exit={panelExit}
+            transition={{
+              duration: prefersReducedMotion ? 0 : 0.24,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[2px] border border-linen bg-white p-6 shadow-[var(--shadow-floating)] md:rounded-[2px] md:p-8"
           >
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start justify-between gap-4 border-b border-linen pb-4">
               <h2
                 id="booking-chooser-title"
-                className="font-serif text-[28px] font-medium leading-tight text-ink sm:text-[32px]"
+                className="font-serif text-[26px] font-normal leading-tight text-forest sm:text-[32px]"
               >
-                {view === 'chooser'
-                  ? bookingChooserCopy.title
-                  : consultationFormCopy.title}
+                {view === 'choose'
+                  ? 'What would you like to book?'
+                  : 'Request a free consultation'}
               </h2>
               <button
                 type="button"
                 onClick={closeBookingChooser}
-                aria-label={bookingChooserCopy.closeLabel}
-                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border border-ink/10 bg-mist text-ink transition-colors duration-150 hover:border-tide/40 hover:text-tide"
+                aria-label="Close"
+                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-forest/30 bg-white text-forest transition-colors hover:bg-linen"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
-            {view === 'chooser' ? (
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                {/* Option A: Aesthetic consultation */}
-                <div className="flex flex-col justify-between rounded-[16px] border border-ink/10 bg-mist p-5 sm:p-6">
+            {view === 'choose' ? (
+              <div className="mt-6 grid gap-5 md:grid-cols-2">
+                {/* Card A: Aesthetic consultation */}
+                <div className="card-interactive flex flex-col justify-between rounded-[2px] border border-linen bg-stone/50 p-5 sm:p-6">
                   <div>
-                    <h3 className="font-serif text-[22px] font-medium text-ink">
-                      {bookingChooserCopy.aesthetic.heading}
+                    <h3 className="font-serif text-[24px] font-normal leading-snug text-forest">
+                      Aesthetic consultation
                     </h3>
-                    <p className="mt-2 text-[15px] leading-[1.55] text-ink/80">
-                      {bookingChooserCopy.aesthetic.description}
+                    <p className="mt-2 text-[15px] leading-[1.65] text-charcoal">
+                      Injectables, skin treatments, VIP membership or wellness
+                      services. Free.
                     </p>
-                    <p className="mt-4 text-[14px] font-medium tabular-nums text-tide">
-                      {aestheticStatus.text}
+                    <p className="mt-3 text-[13px] font-semibold text-forest">
+                      Aesthetic office: {aestheticStatus}
                     </p>
                   </div>
 
                   <div className="mt-6 space-y-3">
-                    {vagaroBookLink ? (
-                      <>
-                        <div>
-                          <VagaroLink
-                            link={vagaroBookLink}
-                            iconClassName="h-4 w-4 shrink-0"
-                            className="inline-flex h-[52px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-rose px-5 text-[15px] font-semibold text-pearl transition-colors duration-150 hover:bg-rose-hover"
-                          />
-                          <p className="mt-1.5 text-center text-[13px] text-ink/75">
-                            {bookingChooserCopy.aesthetic.newTabNote}
-                          </p>
-                          <p className="mt-1 text-center text-[13px] text-ink/75">
-                            {bookingChooserCopy.aesthetic.fallbackPrefix}
-                            <TrackedLink
-                              trackingType="phone"
-                              phoneLine="guest_relations"
-                              href={business.phones.guestRelationsHref}
-                              onClick={handlePhoneClick}
-                              className="font-semibold tabular-nums text-tide underline decoration-tide/45 underline-offset-4"
-                            >
-                              {business.phones.guestRelations}
-                            </TrackedLink>
-                            .
-                          </p>
-                        </div>
-
-                        <div className="text-center">
-                          <motion.button
-                            type="button"
-                            whileTap={{ scale: 0.97 }}
-                            transition={{
-                              duration: 0.14,
-                              ease: [0.22, 1, 0.36, 1],
-                            }}
-                            onClick={handleOpenAestheticForm}
-                            className="inline-flex min-h-[44px] cursor-pointer items-center justify-center px-3 text-[15px] font-semibold text-tide underline decoration-tide/45 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
-                          >
-                            {bookingChooserCopy.aesthetic.primaryAction}
-                          </motion.button>
-                        </div>
-                      </>
-                    ) : (
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                        onClick={handleOpenAestheticForm}
-                        className="inline-flex h-[52px] w-full cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose px-5 text-[15px] font-semibold text-pearl transition-colors duration-150 hover:bg-rose-hover"
-                      >
-                        {bookingChooserCopy.aesthetic.primaryAction}
-                      </motion.button>
-                    )}
+                    <TapButton
+                      type="button"
+                      onClick={() => {
+                        trackEvent('booking_cta_click', {
+                          page: pathname,
+                          destination: 'aesthetic_form',
+                        });
+                        setView('form');
+                      }}
+                      className="btn-primary w-full"
+                    >
+                      Request a consultation
+                    </TapButton>
 
                     <TrackedLink
-                      trackingType="phone"
-                      phoneLine="guest_relations"
                       href={business.phones.guestRelationsHref}
-                      onClick={handlePhoneClick}
-                      className="inline-flex h-[52px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-tide px-5 text-[15px] font-semibold tabular-nums text-tide transition-colors duration-150 hover:bg-pearl"
+                      location="booking_chooser"
+                      line="guest_relations"
+                      secondaryEvent={{
+                        name: 'booking_cta_click',
+                        params: { page: pathname, destination: 'phone' },
+                      }}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[15px] font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
                     >
-                      <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{bookingChooserCopy.aesthetic.phoneAction}</span>
+                      <Phone className="h-4 w-4" aria-hidden="true" />
+                      Call {business.phones.guestRelations}
                     </TrackedLink>
                   </div>
                 </div>
 
-                {/* Option B: Medical practice appointment */}
-                <div className="flex flex-col justify-between rounded-[16px] border border-ink/10 bg-pearl p-5 sm:p-6">
+                {/* Card B: Medical practice appointment */}
+                <div className="card-interactive flex flex-col justify-between rounded-[2px] border border-linen bg-white p-5 sm:p-6">
                   <div>
-                    <h3 className="font-serif text-[22px] font-medium text-ink">
-                      {bookingChooserCopy.medical.heading}
+                    <h3 className="font-serif text-[24px] font-normal leading-snug text-forest">
+                      Medical practice appointment
                     </h3>
-                    <p className="mt-2 text-[15px] leading-[1.55] text-ink/80">
-                      {bookingChooserCopy.medical.description}
+                    <p className="mt-2 text-[15px] leading-[1.65] text-charcoal">
+                      Internal and functional medicine with Dr. Suponya. Booked
+                      through Zocdoc.
                     </p>
-                    <p className="mt-4 text-[14px] font-medium tabular-nums text-tide">
-                      {medicalStatus.text}
+                    <p className="mt-3 text-[13px] font-semibold text-forest">
+                      Medical practice: {medicalStatus}
                     </p>
                   </div>
 
                   <div className="mt-6 space-y-3">
                     <div>
-                      <a
-                        href={business.booking.medical.url}
+                      <TapAnchor
+                        href={business.booking.medical}
                         target="_blank"
                         rel="noopener noreferrer"
-                        onClick={handleZocdocClick}
-                        className="inline-flex h-[52px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-tide bg-seaglass/40 px-5 text-[15px] font-semibold text-ink transition-colors duration-150 hover:bg-seaglass/70"
+                        onClick={() =>
+                          trackEvent('booking_cta_click', {
+                            page: pathname,
+                            destination: 'zocdoc',
+                          })
+                        }
+                        className="btn-secondary w-full"
                       >
-                        <span>{business.booking.medical.label}</span>
-                        <ExternalLink
-                          className="h-4 w-4 shrink-0 text-tide"
-                          aria-hidden="true"
-                        />
-                      </a>
-                      <p className="mt-1.5 text-center text-[13px] text-ink/75">
-                        {bookingChooserCopy.medical.newTabNote}
-                      </p>
-                      <p className="mt-1 text-center text-[13px] text-ink/75">
-                        {bookingChooserCopy.medical.fallbackPrefix}
-                        <TrackedLink
-                          trackingType="phone"
-                          phoneLine="medical_office"
-                          href={business.phones.medicalOfficeHref}
-                          onClick={handlePhoneClick}
-                          className="font-semibold tabular-nums text-tide underline decoration-tide/45 underline-offset-4"
-                        >
-                          {business.phones.medicalOffice}
-                        </TrackedLink>
-                        .
+                        Book on Zocdoc
+                        <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                      </TapAnchor>
+                      <p className="mt-1.5 text-center text-[12px] text-charcoal/70">
+                        opens Zocdoc in a new tab
                       </p>
                     </div>
+
                     <TrackedLink
-                      trackingType="phone"
-                      phoneLine="medical_office"
                       href={business.phones.medicalOfficeHref}
-                      onClick={handlePhoneClick}
-                      className="inline-flex h-[52px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full border border-tide px-5 text-[15px] font-semibold tabular-nums text-tide transition-colors duration-150 hover:bg-mist"
+                      location="booking_chooser"
+                      line="medical_office"
+                      secondaryEvent={{
+                        name: 'booking_cta_click',
+                        params: { page: pathname, destination: 'phone' },
+                      }}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[15px] font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
                     >
-                      <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{bookingChooserCopy.medical.phoneAction}</span>
+                      <Phone className="h-4 w-4" aria-hidden="true" />
+                      Call {business.phones.medicalOffice}
                     </TrackedLink>
+
+                    <p className="text-center text-[13px] text-charcoal/75">
+                      Zocdoc not loading? Call{' '}
+                      <TrackedLink
+                        href={business.phones.medicalOfficeHref}
+                        location="booking_chooser_fallback"
+                        line="medical_office"
+                        className="tabular-nums text-forest underline underline-offset-4"
+                      >
+                        {business.phones.medicalOffice}
+                      </TrackedLink>
+                      .
+                    </p>
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="mt-5">
+              <div className="mt-6">
                 <ConsultationRequestForm
-                  initialInterest={initialInterest}
-                  onBackToChooser={() => setViewOverride('chooser')}
+                  initialInterest={preselectedInterest}
+                  onBack={() => setView('choose')}
+                  onClose={closeBookingChooser}
                 />
               </div>
             )}

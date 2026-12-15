@@ -1,11 +1,10 @@
-import { useEffect } from 'react';
 import { MotionConfig } from 'motion/react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
-import { vagaro } from './content/site';
+import { seo } from './content/site';
 import { Layout } from './components/Layout';
 import { BookingProvider } from './context/BookingContext';
 import { AboutPage } from './pages/AboutPage';
-import { BlogPage } from './pages/BlogPage';
+import { BlogIndexPage } from './pages/BlogIndexPage';
 import { BlogPostPage } from './pages/BlogPostPage';
 import { ContactPage } from './pages/ContactPage';
 import { HomePage } from './pages/HomePage';
@@ -17,14 +16,6 @@ import { TreatmentsPage } from './pages/TreatmentsPage';
 import { VipProgramPage } from './pages/VipProgramPage';
 
 export default function App() {
-  useEffect(() => {
-    if (import.meta.env.DEV && vagaro.enabled) {
-      console.warn(
-        'Vagaro links are on. Confirm the account belongs to the Brooklyn clinic.'
-      );
-    }
-  }, []);
-
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
@@ -45,20 +36,54 @@ export default function App() {
 
               <Route path="/vip-program" element={<VipProgramPage />} />
               <Route path="/about" element={<AboutPage />} />
-              <Route path="/blog" element={<BlogPage />} />
+              <Route path="/blog" element={<BlogIndexPage />} />
               <Route path="/blog/:slug" element={<BlogPostPage />} />
               <Route path="/contact" element={<ContactPage />} />
 
               <Route
                 path="/privacy-policy"
-                element={<PolicyPage policyId="privacy" />}
+                element={
+                  <PolicyPage
+                    policyName="Privacy Policy"
+                    metaTitle={seo.privacy.title}
+                    metaDescription={seo.privacy.description}
+                    officialUrl="https://skinserenityandwellness.com/privacy-policy"
+                  />
+                }
               />
-              <Route path="/terms" element={<PolicyPage policyId="terms" />} />
+              <Route
+                path="/terms"
+                element={
+                  <PolicyPage
+                    policyName="Terms and Conditions"
+                    metaTitle={seo.terms.title}
+                    metaDescription={seo.terms.description}
+                    officialUrl="https://skinserenityandwellness.com/terms-and-conditions"
+                  />
+                }
+              />
               <Route
                 path="/cancellation-policy"
-                element={<PolicyPage policyId="cancellation" />}
+                element={
+                  <PolicyPage
+                    policyName="Cancellation Policy"
+                    metaTitle={seo.cancellation.title}
+                    metaDescription={seo.cancellation.description}
+                    officialUrl="https://skinserenityandwellness.com/cancellation-policy"
+                  />
+                }
               />
-              <Route path="/hipaa" element={<PolicyPage policyId="hipaa" />} />
+              <Route
+                path="/hipaa"
+                element={
+                  <PolicyPage
+                    policyName="HIPAA Notice"
+                    metaTitle={seo.hipaa.title}
+                    metaDescription={seo.hipaa.description}
+                    officialUrl="https://skinserenityandwellness.com/hipaa-notice"
+                  />
+                }
+              />
 
               <Route path="*" element={<NotFoundPage />} />
             </Route>

@@ -1,64 +1,87 @@
+import { homeCopy, provider } from './site';
+
 export interface BlogPostSection {
-  heading?: string;
+  heading: string;
   paragraphs: string[];
 }
 
 export interface BlogPost {
   slug: string;
   title: string;
-  seoTitle: string;
-  seoDescription: string;
   excerpt: string;
   date: string;
   author: string;
   reviewer: string;
-  sampleBanner?: string;
-  relatedTreatmentSlugs: string[];
   body: BlogPostSection[];
+  relatedTreatmentSlugs: Array<{
+    categorySlug: string;
+    slug: string;
+    name: string;
+  }>;
 }
+
+const [stepOne, stepTwo, stepThree] = homeCopy.howItWorks.steps;
 
 export const posts: BlogPost[] = [
   {
     slug: 'what-happens-at-a-med-spa-consultation',
     title: 'What happens at a med spa consultation (sample article)',
-    seoTitle: 'What Happens at a Med Spa Consultation | Skin Serenity',
-    seoDescription:
-      'A sample article walking through what to expect at a complimentary consultation at Skin Serenity in Bay Ridge, Brooklyn.',
     excerpt:
-      'A step-by-step look at how a complimentary consultation works—from booking a time to receiving a personalized plan with no pressure to decide on the day.',
-    date: 'Sample date (demo placeholder)',
+      'Every treatment plan at Skin Serenity starts with a complimentary consultation. Here is how the three-step process works.',
+    date: 'Sample draft — date TBD (demo placeholder)',
     author: 'Skin Serenity team',
     reviewer: '[Medical reviewer name (demo placeholder)]',
-    sampleBanner: 'Sample article for this demo.',
-    relatedTreatmentSlugs: ['botox', 'juvederm', 'skin-infusion'],
     body: [
       {
+        heading: 'Why every plan starts with a conversation',
         paragraphs: [
-          'Every treatment plan at Skin Serenity Aesthetics & Wellness begins with a complimentary consultation under the direction of Dr. Anna Suponya, MD. You do not need to know which treatment you want before you visit.',
+          `At Skin Serenity in Bay Ridge, Brooklyn, your care is planned under the direction of ${provider.name}. You do not need to know which treatment is right for you before you come in.`,
+          'Your first consultation is complimentary, and you leave with a clear plan and no obligation to book.',
         ],
       },
       {
-        heading: 'Book a free consultation',
+        heading: `1. ${stepOne.title}`,
         paragraphs: [
-          'Choose a time or call us. It costs nothing. You can request a consultation online or speak with Guest Relations during aesthetic office hours to find a time that fits your schedule.',
+          stepOne.body,
+          'You can request an aesthetic consultation online or call Guest Relations during aesthetic office hours to find a time that suits you.',
         ],
       },
       {
-        heading: 'Get your plan',
+        heading: `2. ${stepTwo.title}`,
         paragraphs: [
-          "Your provider reviews your goals and tells you which options suit you, and which don't. We evaluate your health and preferences before recommending any aesthetic or wellness service.",
+          stepTwo.body,
+          'Your provider assesses your goals and medical history together, explains which options fit, and is direct when a treatment is not right for you.',
         ],
       },
       {
-        heading: 'Start treatment',
+        heading: `3. ${stepThree.title}`,
         paragraphs: [
-          "Book your first session when you're ready. No pressure to decide on the day. You leave your consultation with a clear plan and time to think it over.",
+          stepThree.body,
+          'Whether you are considering injectables, skin treatments, wellness care, or a VIP membership, you decide the pace.',
         ],
+      },
+    ],
+    relatedTreatmentSlugs: [
+      {
+        categorySlug: 'injectables-and-fillers',
+        slug: 'botox',
+        name: 'BOTOX®',
+      },
+      {
+        categorySlug: 'face-and-body',
+        slug: 'microneedling',
+        name: 'Microneedling',
+      },
+      {
+        categorySlug: 'health-and-wellness',
+        slug: 'iv-therapy',
+        name: 'IV Therapy',
       },
     ],
   },
 ];
 
 export function getPostBySlug(slug: string | undefined): BlogPost | undefined {
+  if (!slug) return undefined;
   return posts.find((post) => post.slug === slug);
 }

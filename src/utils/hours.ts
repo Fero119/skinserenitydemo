@@ -1,7 +1,7 @@
 import { business, type DayKey, type WeeklyHours } from '../content/site';
 
-const DAY_ORDER: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const WEEK_DISPLAY_ORDER: DayKey[] = [
+const DAY_KEYS: DayKey[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const WEEKLY_DISPLAY_ORDER: DayKey[] = [
   'mon',
   'tue',
   'wed',
@@ -11,7 +11,7 @@ const WEEK_DISPLAY_ORDER: DayKey[] = [
   'sun',
 ];
 
-const SHORT_DAY_LABELS: Record<DayKey, string> = {
+const DAY_SHORT_LABELS: Record<DayKey, string> = {
   sun: 'Sun',
   mon: 'Mon',
   tue: 'Tue',
@@ -21,7 +21,7 @@ const SHORT_DAY_LABELS: Record<DayKey, string> = {
   sat: 'Sat',
 };
 
-const FULL_DAY_LABELS: Record<DayKey, string> = {
+const DAY_FULL_LABELS: Record<DayKey, string> = {
   sun: 'Sunday',
   mon: 'Monday',
   tue: 'Tuesday',
@@ -31,155 +31,118 @@ const FULL_DAY_LABELS: Record<DayKey, string> = {
   sat: 'Saturday',
 };
 
-const WEEKDAY_MAP: Record<string, DayKey> = {
-  Sun: 'sun',
-  Mon: 'mon',
-  Tue: 'tue',
-  Wed: 'wed',
-  Thu: 'thu',
-  Fri: 'fri',
-  Sat: 'sat',
-};
-
-function parseTimeToMinutes(timeStr: string): number {
-  const [hoursStr, minutesStr] = timeStr.split(':');
-  return Number(hoursStr) * 60 + Number(minutesStr);
+function parseTimeToMinutes(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
 }
 
-export function formatTimeShort(timeStr: string): string {
-  const [hoursRaw, minutesRaw] = timeStr.split(':').map(Number);
-  const period = hoursRaw >= 12 ? 'PM' : 'AM';
-  const hour12 = hoursRaw % 12 === 0 ? 12 : hoursRaw % 12;
-  if (minutesRaw === 0) {
-    return `${hour12} ${period}`;
-  }
-  const paddedMin = String(minutesRaw).padStart(2, '0');
-  return `${hour12}:${paddedMin} ${period}`;
+function formatHourShort(time: string): string {
+  const [rawHours, minutes] = time.split(':').map(Number);
+  const period = rawHours >= 12 ? 'PM' : 'AM';
+  const hour12 = rawHours % 12 || 12;
+  return minutes === 0
+    ? `${hour12} ${period}`
+    : `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
 }
 
-export function formatTimeFull(timeStr: string): string {
-  const [hoursRaw, minutesRaw] = timeStr.split(':').map(Number);
-  const period = hoursRaw >= 12 ? 'PM' : 'AM';
-  const hour12 = hoursRaw % 12 === 0 ? 12 : hoursRaw % 12;
-  const paddedMin = String(minutesRaw).padStart(2, '0');
-  return `${hour12}:${paddedMin} ${period}`;
+function formatHourRange(open: string, close: string): string {
+  const formatFull = (time: string) => {
+    const [rawHours, minutes] = time.split(':').map(Number);
+    const period = rawHours >= 12 ? 'PM' : 'AM';
+    const hour12 = rawHours % 12 || 12;
+    return `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
+  };
+  return `${formatFull(open)} – ${formatFull(close)}`;
 }
 
-function getClinicNowParts(
-  now: Date = new Date(),
-  timezone: string = business.timezone
-): { dayKey: DayKey; minutes: number } {
+function getNewYorkNow(referenceDate: Date = new Date()): {
+  dayIndex: number;
+  dayKey: DayKey;
+  minutes: number;
+} {
   const formatter = new Intl.DateTimeFormat('en-US', {
-    timeZone: timezone,
+    timeZone: business.timezone,
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
-    hourCycle: 'h23',
+    hour12: false,
   });
 
-  const parts = formatter.formatToParts(now);
-  const weekdayPart = parts.find((p) => p.type === 'weekday')?.value ?? 'Mon';
-  const hourPart = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const parts = formatter.formatToParts(referenceDate);
+  const weekdayPart =
+    parts.find((p) => p.type === 'weekday')?.value.toLowerCase().slice(0, 3) ??
+    'mon';
+  const hourPart = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
   const minutePart = Number(
     parts.find((p) => p.type === 'minute')?.value ?? '0'
   );
 
+  const dayIndex = Math.max(0, DAY_KEYS.indexOf(weekdayPart as DayKey));
+  const dayKey = DAY_KEYS[dayIndex];
+  const normalizedHour = hourPart === 24 ? 0 : hourPart;
+
   return {
-    dayKey: WEEKDAY_MAP[weekdayPart] ?? 'mon',
-    minutes: (hourPart % 24) * 60 + minutePart,
+    dayIndex,
+    dayKey,
+    minutes: normalizedHour * 60 + minutePart,
   };
 }
 
-export function getCurrentDayKey(
-  now: Date = new Date(),
-  timezone: string = business.timezone
-): DayKey {
-  return getClinicNowParts(now, timezone).dayKey;
-}
-
-export interface WeeklyScheduleRow {
-  dayKey: DayKey;
-  dayName: string;
-  hoursLabel: string;
-}
-
-export function getWeeklyScheduleRows(hours: WeeklyHours): WeeklyScheduleRow[] {
-  return WEEK_DISPLAY_ORDER.map((dayKey) => {
-    const slot = hours[dayKey];
-    return {
-      dayKey,
-      dayName: FULL_DAY_LABELS[dayKey],
-      hoursLabel: slot
-        ? `${formatTimeFull(slot.open)} – ${formatTimeFull(slot.close)}`
-        : 'Closed',
-    };
-  });
-}
-
-export interface OpenStatus {
-  isOpen: boolean;
-  text: string;
-}
-
-export interface OpenStatusOptions {
-  variant?: 'short' | 'detailed';
-}
-
 /**
- * Computes whether an office is currently open in the clinic's timezone
- * (America/New_York) and formats a concise human-readable status string.
+ * Returns live status in America/New_York time, e.g.:
+ * "Open now until 5 PM" or "Closed · opens Mon 9 AM"
  */
 export function getOpenStatus(
   hours: WeeklyHours,
-  now: Date = new Date(),
-  timezone: string = business.timezone,
-  options: OpenStatusOptions = {}
-): OpenStatus {
-  const variant = options.variant ?? 'short';
-  const dayLabels = variant === 'detailed' ? FULL_DAY_LABELS : SHORT_DAY_LABELS;
+  referenceDate: Date = new Date()
+): string {
+  const { dayIndex, dayKey, minutes } = getNewYorkNow(referenceDate);
+  const todayHours = hours[dayKey];
 
-  const { dayKey: currentDayKey, minutes: currentMinutes } = getClinicNowParts(
-    now,
-    timezone
-  );
-  const currentDayIndex = DAY_ORDER.indexOf(currentDayKey);
-  const todaySchedule = hours[currentDayKey];
+  if (todayHours) {
+    const openMinutes = parseTimeToMinutes(todayHours.open);
+    const closeMinutes = parseTimeToMinutes(todayHours.close);
 
-  if (todaySchedule) {
-    const openMinutes = parseTimeToMinutes(todaySchedule.open);
-    const closeMinutes = parseTimeToMinutes(todaySchedule.close);
-
-    if (currentMinutes >= openMinutes && currentMinutes < closeMinutes) {
-      return {
-        isOpen: true,
-        text:
-          variant === 'detailed'
-            ? `Open now · closes ${formatTimeShort(todaySchedule.close)}`
-            : `Open now until ${formatTimeShort(todaySchedule.close)}`,
-      };
+    if (minutes >= openMinutes && minutes < closeMinutes) {
+      return `Open now until ${formatHourShort(todayHours.close)}`;
     }
 
-    if (currentMinutes < openMinutes) {
-      return {
-        isOpen: false,
-        text: `Closed · opens ${dayLabels[currentDayKey]} ${formatTimeShort(todaySchedule.open)}`,
-      };
+    if (minutes < openMinutes) {
+      return `Closed · opens ${DAY_SHORT_LABELS[dayKey]} ${formatHourShort(todayHours.open)}`;
     }
   }
 
   for (let offset = 1; offset <= 7; offset += 1) {
-    const nextDayKey = DAY_ORDER[(currentDayIndex + offset) % 7];
-    const nextSchedule = hours[nextDayKey];
-    if (nextSchedule) {
-      return {
-        isOpen: false,
-        text: `Closed · opens ${dayLabels[nextDayKey]} ${formatTimeShort(nextSchedule.open)}`,
-      };
+    const nextDayKey = DAY_KEYS[(dayIndex + offset) % 7];
+    const nextHours = hours[nextDayKey];
+    if (nextHours) {
+      return `Closed · opens ${DAY_SHORT_LABELS[nextDayKey]} ${formatHourShort(nextHours.open)}`;
     }
   }
 
-  return {
-    isOpen: false,
-    text: 'Closed',
-  };
+  return 'Closed';
+}
+
+export interface WeeklyHourRow {
+  dayKey: DayKey;
+  label: string;
+  hoursLabel: string;
+  isToday: boolean;
+}
+
+export function getWeeklyHourRows(
+  hours: WeeklyHours,
+  referenceDate: Date = new Date()
+): WeeklyHourRow[] {
+  const { dayKey: todayKey } = getNewYorkNow(referenceDate);
+
+  return WEEKLY_DISPLAY_ORDER.map((dayKey) => {
+    const entry = hours[dayKey];
+    return {
+      dayKey,
+      label: DAY_FULL_LABELS[dayKey],
+      hoursLabel: entry ? formatHourRange(entry.open, entry.close) : 'Closed',
+      isToday: dayKey === todayKey,
+    };
+  });
 }

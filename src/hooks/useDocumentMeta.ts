@@ -1,14 +1,8 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
-import { seo } from '../content/site';
 
-interface DocumentMetaOptions {
-  title: string;
-  description: string;
-  ogImage?: string;
-  canonicalPath?: string;
-  enabled?: boolean;
-}
+// TODO: replace with the clinic's confirmed production domain and verified OG image URL before launch
+const DEFAULT_OG_IMAGE_URL =
+  'https://skinserenityandwellness.com/images/og-share.webp';
 
 function upsertMetaTag(
   attribute: 'name' | 'property',
@@ -37,32 +31,30 @@ function upsertCanonicalLink(href: string) {
 }
 
 /**
- * Updates document title, meta description, canonical URL, and Open Graph
- * tags per route.
+ * Updates document title, meta description, canonical link, and Open Graph
+ * title/description/image/url per route while preserving noindex for the demo.
  */
-export function useDocumentMeta({
-  title,
-  description,
-  ogImage = seo.ogImagePlaceholder,
-  canonicalPath,
-  enabled = true,
-}: DocumentMetaOptions) {
-  const { pathname } = useLocation();
-
+export function useDocumentMeta(
+  title: string,
+  description: string,
+  ogImage: string = DEFAULT_OG_IMAGE_URL
+): void {
   useEffect(() => {
-    if (!enabled) return;
-
-    const resolvedPath = canonicalPath ?? pathname;
-    const normalizedPath =
-      resolvedPath === '/' ? '/' : resolvedPath.replace(/\/+$/, '');
-    const canonicalUrl = `${seo.canonicalBase}${normalizedPath}`;
-
     document.title = title;
+
+    const canonicalUrl =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://skinserenityandwellness.com/';
+
+    upsertMetaTag('name', 'robots', 'noindex, nofollow');
     upsertMetaTag('name', 'description', description);
     upsertMetaTag('property', 'og:title', title);
     upsertMetaTag('property', 'og:description', description);
     upsertMetaTag('property', 'og:image', ogImage);
     upsertMetaTag('property', 'og:url', canonicalUrl);
+    upsertMetaTag('name', 'twitter:title', title);
+    upsertMetaTag('name', 'twitter:description', description);
     upsertCanonicalLink(canonicalUrl);
-  }, [title, description, ogImage, canonicalPath, pathname, enabled]);
+  }, [title, description, ogImage]);
 }

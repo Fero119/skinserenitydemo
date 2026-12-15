@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { Plus } from 'lucide-react';
+import { useId, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ChevronDown } from 'lucide-react';
 import type { FaqItem } from '../content/site';
 
 interface FaqAccordionProps {
@@ -8,59 +8,71 @@ interface FaqAccordionProps {
 }
 
 export function FaqAccordion({ items }: FaqAccordionProps) {
-  const [openId, setOpenId] = useState<string | null>(items[0]?.id ?? null);
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const prefersReducedMotion = useReducedMotion();
+  const baseId = useId();
 
-  const toggleItem = (id: string) => {
-    setOpenId((current) => (current === id ? null : id));
+  const toggleItem = (index: number) => {
+    setOpenIndex((prev) => (prev === index ? null : index));
   };
 
   return (
-    <div className="divide-y divide-ink/10 border-y border-ink/10">
-      {items.map((item) => {
-        const isOpen = openId === item.id;
-        const buttonId = `${item.id}-trigger`;
-        const panelId = `${item.id}-panel`;
+    <div className="border-t border-linen">
+      {items.map((item, index) => {
+        const isOpen = openIndex === index;
+        const buttonId = `${baseId}-btn-${index}`;
+        const panelId = `${baseId}-panel-${index}`;
 
         return (
-          <div key={item.id}>
-            <h3 className="font-serif text-[20px] font-medium sm:text-[22px]">
+          <div key={item.question} className="border-b border-linen bg-white">
+            <h3>
               <button
                 id={buttonId}
                 type="button"
                 aria-expanded={isOpen}
                 aria-controls={panelId}
-                onClick={() => toggleItem(item.id)}
-                className="flex min-h-[56px] w-full cursor-pointer items-center justify-between gap-6 py-5 text-left text-ink transition-colors duration-150 hover:text-tide"
+                onClick={() => toggleItem(index)}
+                className="flex min-h-[60px] w-full cursor-pointer items-center justify-between gap-4 bg-white px-2 py-5 text-left font-serif text-[20px] font-normal text-forest transition-colors duration-150 hover:bg-stone/50 sm:px-4"
               >
                 <span>{item.question}</span>
-                <span
+                <motion.span
+                  animate={{ rotate: isOpen ? 180 : 0 }}
+                  transition={{
+                    duration: prefersReducedMotion ? 0 : 0.25,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="inline-flex shrink-0 text-forest"
                   aria-hidden="true"
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-ink/10 bg-pearl text-tide"
                 >
-                  <Plus
-                    className={`h-5 w-5 transition-transform duration-200 ease-out ${
-                      isOpen ? 'rotate-45' : 'rotate-0'
-                    }`}
-                  />
-                </span>
+                  <ChevronDown className="h-5 w-5" />
+                </motion.span>
               </button>
             </h3>
-
             <AnimatePresence initial={false}>
               {isOpen && (
                 <motion.div
+                  key="faq-panel"
                   id={panelId}
                   role="region"
                   aria-labelledby={buttonId}
-                  initial={{ opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -6 }}
-                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                  className="pb-6 pr-12"
+                  initial={
+                    prefersReducedMotion ? false : { height: 0, opacity: 0 }
+                  }
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={
+                    prefersReducedMotion ? undefined : { height: 0, opacity: 0 }
+                  }
+                  transition={{
+                    duration: prefersReducedMotion ? 0 : 0.28,
+                    ease: [0.22, 1, 0.36, 1],
+                  }}
+                  className="overflow-hidden"
                 >
-                  <p className="max-w-[62ch] text-[17px] leading-[1.6] text-ink/85 sm:text-[18px]">
-                    {item.answer}
-                  </p>
+                  <div className="px-2 pb-6 pt-1 sm:px-4">
+                    <p className="prose-measure text-[16px] leading-[1.7] text-charcoal/90">
+                      {item.answer}
+                    </p>
+                  </div>
                 </motion.div>
               )}
             </AnimatePresence>

@@ -1,344 +1,316 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'motion/react';
-import { createScope, createTimeline, stagger } from 'animejs';
-import { ExternalLink } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import {
   business,
+  footerCopy,
   getTreatmentsByCategory,
-  getVagaroLinks,
   homeCopy,
+  navigation,
   provider,
   reviews,
   seo,
-  siteMedia,
   treatmentCategories,
-  vagaroCopy,
   vip,
+  type TreatmentCategoryMeta,
 } from '../content/site';
 import { useBooking } from '../context/BookingContext';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
-import { getOpenStatus } from '../utils/hours';
+import { getOpenStatus, getWeeklyHourRows } from '../utils/hours';
 import { ClinicPhotoPlaceholder } from '../components/ClinicPhotoPlaceholder';
-import { EditorialReveal } from '../components/EditorialReveal';
+import { ExternalLink } from '../components/ExternalLink';
 import { FaqAccordion } from '../components/FaqAccordion';
-import { FinalCtaBand } from '../components/FinalCtaBand';
-import { IllustrativeBadge } from '../components/IllustrativeBadge';
+import { IllustrativeImage } from '../components/IllustrativeImage';
+import {
+  CenteredSectionRule,
+  ParallaxStoneStrip,
+  TapButton,
+  TapLink,
+} from '../components/MotionPrimitives';
 import { NewsletterSignup } from '../components/NewsletterSignup';
 import { TrackedLink } from '../components/TrackedLink';
 import { TreatmentExplorer } from '../components/TreatmentExplorer';
-import { VagaroLink } from '../components/VagaroLink';
+import { useSerenityDropCapability } from '../three/capability';
+import type { CategoryCardId } from '../three/SerenityDropScene';
 
-const HERO_HEADING_LINES = [
-  'Physician-founded',
-  'aesthetics and wellness',
-  'in Bay Ridge, Brooklyn',
-];
-
-const TAP_TRANSITION = { duration: 0.14, ease: [0.22, 1, 0.36, 1] as const };
+const SerenityDropScene = lazy(() => import('../three/SerenityDropScene'));
 
 export function HomePage() {
-  useDocumentMeta({
-    title: seo.routes.home.title,
-    description: seo.routes.home.description,
-  });
-
+  useDocumentMeta(seo.home.title, seo.home.description);
   const { openBookingChooser } = useBooking();
-  const vagaroLinks = getVagaroLinks();
+  const dropCapability = useSerenityDropCapability();
+  const is3DActive = dropCapability.enabled;
+
+  const [hoveredCategoryId, setHoveredCategoryId] =
+    useState<CategoryCardId | null>(null);
+  const [finalRippleActive, setFinalRippleActive] = useState(false);
+
+  // Section refs for scroll-driven 3D story ("The Serenity Drop")
   const heroRef = useRef<HTMLElement | null>(null);
-  const [aestheticStatus, setAestheticStatus] = useState(() =>
-    getOpenStatus(business.hours.aesthetic)
+  const explorerRef = useRef<HTMLElement | null>(null);
+  const categoriesRef = useRef<HTMLElement | null>(null);
+  const providerRef = useRef<HTMLElement | null>(null);
+  const howRef = useRef<HTMLElement | null>(null);
+  const reviewsRef = useRef<HTMLElement | null>(null);
+  const vipRef = useRef<HTMLElement | null>(null);
+  const faqRef = useRef<HTMLElement | null>(null);
+  const locationRef = useRef<HTMLElement | null>(null);
+  const finalCtaRef = useRef<HTMLElement | null>(null);
+  const newsletterRef = useRef<HTMLElement | null>(null);
+
+  // Category card refs for 3D floating drops
+  const catInjectablesRef = useRef<HTMLElement | null>(null);
+  const catFaceBodyRef = useRef<HTMLElement | null>(null);
+  const catWellnessRef = useRef<HTMLElement | null>(null);
+
+  const categoryRefs: Record<
+    TreatmentCategoryMeta['id'],
+    RefObject<HTMLElement | null>
+  > = useMemo(
+    () => ({
+      'cat-injectables': catInjectablesRef,
+      'cat-face-body': catFaceBodyRef,
+      'cat-wellness': catWellnessRef,
+    }),
+    []
   );
 
-  // Refresh live open status every minute in America/New_York
-  useEffect(() => {
-    const updateStatus = () => {
-      setAestheticStatus(getOpenStatus(business.hours.aesthetic));
-    };
-    const intervalId = window.setInterval(updateStatus, 60_000);
-    return () => window.clearInterval(intervalId);
+  const serenitySectionRefs = useMemo(
+    () => ({
+      hero: heroRef,
+      explorer: explorerRef,
+      categories: categoriesRef,
+      provider: providerRef,
+      vip: vipRef,
+      finalCta: finalCtaRef,
+      catCards: categoryRefs,
+    }),
+    [categoryRefs]
+  );
+
+  const handleFinalRippleTrigger = useCallback((active: boolean) => {
+    setFinalRippleActive(active);
   }, []);
 
-  // Single orchestrated Hero Anime.js v4 timeline (total 1160ms < 1.3s; readable < 1s)
-  useEffect(() => {
-    if (!heroRef.current) return;
-
-    const prefersReducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
-
-    if (prefersReducedMotion) {
-      return;
-    }
-
-    const scope = createScope({ root: heroRef }).add(() => {
-      const tl = createTimeline({
-        autoplay: true,
-      });
-
-      // 1. Split H1 lines slide up from 100% with 90ms stagger (0ms -> 800ms)
-      tl.add(
-        '.hero-h1-line-inner',
-        {
-          translateY: ['105%', '0%'],
-          duration: 620,
-          delay: stagger(90),
-          ease: 'outExpo',
-        },
-        0
-      );
-
-      // 2. Hero image slot clip-path reveal over 900ms in the same timeline (80ms -> 980ms)
-      tl.add(
-        '.hero-image-reveal',
-        {
-          clipPath: ['inset(100% 0 0 0)', 'inset(0% 0 0 0)'],
-          duration: 900,
-          ease: 'outExpo',
-        },
-        80
-      );
-
-      // 3. Subheadline fades up 16px (280ms -> 800ms)
-      tl.add(
-        '.hero-sub',
-        {
-          opacity: [0, 1],
-          translateY: [16, 0],
-          duration: 520,
-          ease: 'outQuart',
-        },
-        280
-      );
-
-      // 4. Two buttons + trust line fade in (440ms -> 900ms; all copy readable < 1s)
-      tl.add(
-        '.hero-actions, .hero-trust',
-        {
-          opacity: [0, 1],
-          duration: 460,
-          ease: 'outQuart',
-        },
-        440
-      );
-
-      // 5. Open-now floating card slides in from 12px right (640ms -> 1160ms)
-      tl.add(
-        '.hero-status-card',
-        {
-          opacity: [0, 1],
-          translateX: [12, 0],
-          duration: 520,
-          ease: 'outQuart',
-        },
-        640
-      );
-    });
-
-    return () => {
-      scope.revert();
-    };
-  }, []);
+  const aestheticStatus = getOpenStatus(business.hours.aesthetic);
+  const medicalStatus = getOpenStatus(business.hours.medical);
+  const aestheticWeeklyRows = getWeeklyHourRows(business.hours.aesthetic);
+  const medicalWeeklyRows = getWeeklyHourRows(business.hours.medical);
 
   return (
-    <div>
-      {/* 1. Hero — mist background with grain overlay, 88vh desktop height, full-bleed mobile image with 32px H1 card overlap */}
+    <div className="relative">
+      {/* Fixed 3D background layer (lazy-loaded so text renders first; unmounts when leaving Home) */}
+      {is3DActive && (
+        <Suspense fallback={null}>
+          <SerenityDropScene
+            sectionRefs={serenitySectionRefs}
+            hoveredCategoryId={hoveredCategoryId}
+            isMobile={dropCapability.isMobile}
+            isSoftwareGl={dropCapability.isSoftwareGl}
+            onFinalRippleTrigger={handleFinalRippleTrigger}
+          />
+        </Suspense>
+      )}
+
+      {/* 1. HERO (88vh desktop, auto mobile; transparent-ready when 3D runs) */}
       <section
+        id="hero"
         ref={heroRef}
-        className="relative overflow-hidden bg-mist pb-14 pt-0 lg:flex lg:min-h-[88vh] lg:items-center lg:py-20"
+        className={`relative z-10 flex items-center py-14 lg:min-h-[88vh] lg:py-20 ${
+          is3DActive
+            ? 'bg-gradient-to-b from-stone/45 to-linen/45'
+            : 'bg-gradient-to-b from-stone to-linen'
+        }`}
       >
-        <div
-          aria-hidden="true"
-          className="hero-grain pointer-events-none absolute inset-0"
-        />
-
-        <div className="relative mx-auto w-full max-w-6xl lg:px-8">
-          <div className="grid items-center lg:grid-cols-12 lg:gap-14">
-            {/* Hero image column: full-bleed first on mobile, 4:5 rounded-[28px] right column on desktop */}
-            <div className="order-1 lg:order-2 lg:col-span-5">
-              <div className="relative">
-                <div className="hero-image-reveal relative aspect-[4/5] w-full overflow-hidden rounded-none border-b border-ink/10 bg-seaglass/30 lg:rounded-[28px] lg:border">
-                  <img
-                    src={siteMedia.heroRoom.src}
-                    alt={siteMedia.heroRoom.alt}
-                    width={siteMedia.heroRoom.width}
-                    height={siteMedia.heroRoom.height}
-                    loading="eager"
-                    fetchPriority="high"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
-                  />
-                  {/* Bottom-left mist pill positioned cleanly above the mobile 32px overlap and desktop 24px card overlap */}
-                  <IllustrativeBadge className="bottom-11 left-4 lg:bottom-10 lg:left-4" />
-                </div>
-
-                {/* Desktop floating live office status card overlapping bottom-left corner by 24px */}
-                <div className="hero-status-card relative z-20 -mt-6 hidden max-w-[330px] rounded-[16px] border border-ink/10 bg-pearl px-5 py-4 shadow-[var(--shadow-floating)] lg:-ml-4 lg:block">
-                  <p className="text-[15px] leading-snug text-ink">
-                    <span className="font-semibold text-tide">
-                      {homeCopy.hero.officeStatusPrefix}{' '}
-                    </span>
-                    <span className="tabular-nums">{aestheticStatus.text}</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Copy column: overlaps mobile full-bleed hero image by 32px (-mt-8) as a calm card; spacious left column on desktop */}
-            <div className="order-2 relative z-10 -mt-8 px-4 sm:px-6 lg:order-1 lg:col-span-7 lg:mt-0 lg:px-0">
-              <div className="rounded-[24px] border border-ink/10 bg-mist p-6 shadow-[var(--shadow-floating)] sm:p-8 lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
-                <h1
-                  tabIndex={-1}
-                  aria-label={homeCopy.hero.heading}
-                  className="font-serif text-[clamp(2.125rem,4.4vw,3.75rem)] font-medium leading-[1.08] tracking-[-0.02em] text-ink"
-                >
-                  {HERO_HEADING_LINES.map((line, index) => (
-                    <span
-                      key={line}
-                      aria-hidden="true"
-                      className="block overflow-hidden pb-[0.06em] -mb-[0.06em]"
-                    >
-                      <span className="hero-h1-line-inner block">
-                        {line}
-                        {index < HERO_HEADING_LINES.length - 1 ? ' ' : ''}
-                      </span>
-                    </span>
-                  ))}
-                </h1>
-
-                <p className="hero-sub mt-6 max-w-[62ch] text-[18px] leading-[1.6] text-ink/85 md:text-[20px]">
-                  {homeCopy.hero.subheading}
-                </p>
-
-                <div className="hero-actions mt-8 flex flex-wrap items-center gap-4 sm:gap-6">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    transition={TAP_TRANSITION}
-                    onClick={openBookingChooser}
-                    className="inline-flex h-[52px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose px-6 text-[16px] font-semibold text-pearl transition-colors duration-200 hover:bg-rose-hover"
-                  >
-                    {homeCopy.hero.primaryCta}
-                  </motion.button>
-
-                  <TrackedLink
-                    trackingType="phone"
-                    phoneLine="guest_relations"
-                    href={business.phones.guestRelationsHref}
-                    className="inline-flex min-h-[44px] items-center whitespace-nowrap text-[17px] font-medium tabular-nums text-tide underline decoration-tide/45 underline-offset-4 transition-opacity duration-200 hover:opacity-75"
-                  >
-                    {homeCopy.hero.secondaryPhoneLabel}
-                  </TrackedLink>
-                </div>
-
-                {/* 48px (mt-12) breathing room between buttons row and trust line */}
-                <p className="hero-trust mt-12 max-w-[62ch] text-[15px] leading-snug text-tide">
-                  {homeCopy.hero.trustLine}
-                </p>
-
-                {/* Mobile live office status card */}
-                <div className="hero-status-card mt-6 rounded-[16px] border border-ink/10 bg-pearl px-5 py-4 lg:hidden">
-                  <p className="text-[15px] leading-snug text-ink">
-                    <span className="font-semibold text-tide">
-                      {homeCopy.hero.officeStatusPrefix}{' '}
-                    </span>
-                    <span className="tabular-nums">{aestheticStatus.text}</span>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Find treatments by area teaser — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl">
-            <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-              {homeCopy.explorerTeaser.heading}
-            </h2>
-            <p className="mt-4 max-w-[62ch] text-[17px] leading-[1.6] text-ink/80 md:text-[18px]">
-              {homeCopy.explorerTeaser.subheading}
-            </p>
-          </div>
-
-          <div className="mt-8">
-            <TreatmentExplorer />
-          </div>
-
-          <div className="mt-8">
-            <Link
-              to="/treatments"
-              className="inline-flex h-[52px] items-center justify-center whitespace-nowrap rounded-full border border-tide bg-transparent px-6 text-[16px] font-semibold text-tide transition-colors duration-200 hover:bg-mist"
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-12 lg:grid-cols-[55fr_45fr] lg:gap-16">
+            {/* Left column (55%): soft translucent backdrop when 3D runs so contrast stays WCAG AA */}
+            <div
+              className={`space-y-6 ${
+                is3DActive
+                  ? 'mt-44 rounded-[2px] bg-stone/92 p-6 sm:p-8 lg:mt-0 lg:p-9'
+                  : ''
+              }`}
             >
-              {homeCopy.explorerTeaser.browseAllLabel}
-            </Link>
+              <h1 tabIndex={-1} className="hero-enter-h1 max-w-[17ch]">
+                {homeCopy.hero.heading}
+              </h1>
+
+              <p className="hero-enter-sub prose-measure text-[17px] leading-[1.7] text-charcoal sm:text-[18px]">
+                {homeCopy.hero.subheadline}
+              </p>
+
+              <div className="hero-enter-cta flex flex-col items-start gap-3 pt-2">
+                <TapButton
+                  type="button"
+                  onClick={() => openBookingChooser()}
+                  className="btn-primary"
+                >
+                  {navigation.ctaLabel}
+                </TapButton>
+                <TrackedLink
+                  href={business.phones.guestRelationsHref}
+                  location="home_hero"
+                  line="guest_relations"
+                  className="inline-flex min-h-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+                >
+                  Call {business.phones.guestRelations}
+                </TrackedLink>
+              </div>
+
+              <p className="hero-enter-cta pt-2 font-sans text-[14px] text-forest">
+                {homeCopy.hero.trustLine}
+              </p>
+            </div>
+
+            {/* Right column (45%): empty visual area for 3D drop when active; hero-room.webp fallback otherwise */}
+            <div className="mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none">
+              {is3DActive ? (
+                <div
+                  aria-hidden="true"
+                  className="hidden aspect-[4/5] w-full lg:block"
+                />
+              ) : (
+                <IllustrativeImage
+                  src={homeCopy.hero.image.src}
+                  alt={homeCopy.hero.image.alt}
+                  width={homeCopy.hero.image.width}
+                  height={homeCopy.hero.image.height}
+                  eager
+                  className="aspect-[4/5] w-full border border-linen"
+                />
+              )}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 3. Three asymmetric category cards — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-            {homeCopy.categoriesSection.heading}
-          </h2>
+      {/* Slim linen live-hours bar directly under hero (solid, scrolls over drop) */}
+      <div
+        role="status"
+        className="relative z-10 border-y border-forest/15 bg-linen px-4 py-3.5 text-center sm:px-6"
+      >
+        <p className="mx-auto max-w-5xl font-sans text-[14px] text-forest sm:text-[15px]">
+          Aesthetic office: {aestheticStatus} · Medical practice: {medicalStatus}
+        </p>
+      </div>
 
-          <div className="mt-8 grid items-stretch gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {treatmentCategories.map((category, index) => {
+      {/* 2. FIND TREATMENTS BY AREA (transparent-ready when 3D runs) */}
+      <section
+        id="explorer"
+        ref={explorerRef}
+        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
+          is3DActive ? 'bg-white/25' : 'bg-white'
+        }`}
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-start gap-12 lg:grid-cols-[40fr_60fr] lg:gap-16">
+            <div
+              className={`space-y-5 ${
+                is3DActive
+                  ? 'mt-40 rounded-[2px] bg-white/92 p-6 sm:p-8 lg:mt-0'
+                  : ''
+              }`}
+            >
+              <h2>{homeCopy.explorer.heading}</h2>
+              <p className="prose-measure text-[16px] leading-[1.7] text-charcoal/90">
+                {homeCopy.explorer.body}
+              </p>
+              <div className="pt-2">
+                <TapLink to="/treatments" className="btn-secondary">
+                  {homeCopy.explorer.ctaLabel}
+                </TapLink>
+              </div>
+            </div>
+
+            <div
+              className={
+                is3DActive ? 'rounded-[2px] bg-white/90 p-5 sm:p-7' : ''
+              }
+            >
+              <TreatmentExplorer />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. CATEGORIES (transparent-ready when 3D runs; small drops float above cards on desktop) */}
+      <section
+        id="categories"
+        ref={categoriesRef}
+        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
+          is3DActive ? 'bg-stone/30' : 'bg-stone'
+        }`}
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div
+            className={`mx-auto max-w-2xl text-center ${
+              is3DActive ? 'rounded-[2px] bg-stone/86 px-6 py-4' : ''
+            }`}
+          >
+            <h2>{homeCopy.categories.heading}</h2>
+            <CenteredSectionRule />
+          </div>
+
+          <div className="mt-14 grid gap-8 md:grid-cols-3">
+            {treatmentCategories.map((category) => {
               const items = getTreatmentsByCategory(category.slug);
-              const isPrimaryCard = index === 0;
+              const examples = items
+                .slice(0, 3)
+                .map((item) => item.name)
+                .join(', ');
 
               return (
                 <article
-                  key={category.slug}
-                  className={`card-interactive group flex h-full flex-col justify-between overflow-hidden rounded-[16px] border border-ink/10 bg-pearl ${
-                    isPrimaryCard ? 'md:col-span-2 lg:col-span-2' : 'lg:col-span-1'
-                  }`}
+                  key={category.id}
+                  id={category.id}
+                  ref={categoryRefs[category.id]}
+                  onMouseEnter={() => setHoveredCategoryId(category.id)}
+                  onMouseLeave={() =>
+                    setHoveredCategoryId((prev) =>
+                      prev === category.id ? null : prev
+                    )
+                  }
+                  className="card-interactive flex flex-col rounded-[2px] border border-linen bg-white"
                 >
-                  <div>
-                    <div className="relative aspect-[3/2] w-full overflow-hidden border-b border-ink/10 bg-mist">
-                      <img
-                        src={category.image.src}
-                        alt={category.image.alt}
-                        width={category.image.width}
-                        height={category.image.height}
-                        loading="lazy"
-                        decoding="async"
-                        referrerPolicy="no-referrer"
-                        className="card-image-zoom h-full w-full object-cover"
-                      />
-                      <IllustrativeBadge />
+                  <IllustrativeImage
+                    src={category.image.src}
+                    alt={category.image.alt}
+                    width={category.image.width}
+                    height={category.image.height}
+                    className="aspect-[3/2] w-full border-b border-linen"
+                    imgClassName="card-zoom-img h-full w-full object-cover"
+                  />
+
+                  <div className="flex flex-1 flex-col justify-between p-6 sm:p-8">
+                    <div>
+                      <h3 className="font-serif text-[24px] font-normal text-forest">
+                        {category.name}
+                      </h3>
+                      <p className="mt-1.5 font-sans text-[14px] tabular-nums text-forest">
+                        {items.length} treatments
+                      </p>
+                      <p className="mt-4 text-[15px] leading-[1.7] text-charcoal/85">
+                        {examples}
+                      </p>
                     </div>
 
-                    <div className="p-6">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h3 className="font-serif text-[22px] font-medium leading-snug text-ink">
-                          {category.name}
-                        </h3>
-                        <span className="text-[15px] tabular-nums text-tide">
-                          {items.length} treatments
-                        </span>
-                      </div>
-
-                      <ul className="mt-5 space-y-2 border-t border-ink/10 pt-5 text-[16px] text-ink/85">
-                        {category.exampleNames.map((example) => (
-                          <li key={example}>{example}</li>
-                        ))}
-                      </ul>
+                    <div className="mt-7">
+                      <TapLink
+                        to={`/treatments/${category.slug}`}
+                        className="btn-secondary w-full sm:w-auto"
+                      >
+                        {homeCopy.categories.ctaLabel}
+                      </TapLink>
                     </div>
-                  </div>
-
-                  <div className="px-6 pb-6 pt-0">
-                    <Link
-                      to={`/treatments/${category.slug}`}
-                      className="inline-flex min-h-[44px] items-center font-semibold text-tide underline decoration-tide/45 underline-offset-4 transition-opacity duration-200 hover:opacity-75"
-                    >
-                      {homeCopy.categoriesSection.linkPrefix}
-                      {category.name}
-                    </Link>
                   </div>
                 </article>
               );
@@ -347,275 +319,438 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. Provider section — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <EditorialReveal>
-            <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
-              {/* Restyled clinic portrait placeholder */}
-              <div className="lg:col-span-5">
-                <ClinicPhotoPlaceholder
-                  label={homeCopy.providerSection.imagePlaceholder}
-                  aspectClass="aspect-[4/5]"
-                  radiusClass="rounded-[28px]"
-                />
+      {/* 4. PROVIDER (transparent-ready when 3D runs; drop merges with thin forest ring on left) */}
+      <section
+        id="provider"
+        ref={providerRef}
+        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
+          is3DActive ? 'bg-white/25' : 'bg-white'
+        }`}
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
+            <div
+              className={`lg:col-span-5 ${
+                is3DActive ? 'mt-40 lg:mt-0' : ''
+              }`}
+            >
+              <div
+                className={
+                  is3DActive ? 'rounded-[2px] bg-white/92 p-5 sm:p-6' : ''
+                }
+              >
+                <h2>{homeCopy.provider.heading}</h2>
               </div>
+              {/* Open visual area below heading on desktop for the merged drop + forest torus ring */}
+              {is3DActive && (
+                <div aria-hidden="true" className="hidden h-72 lg:block" />
+              )}
+            </div>
 
-              {/* Bio & credentials */}
-              <div className="lg:col-span-7">
-                <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-                  {homeCopy.providerSection.heading}
-                </h2>
+            <div
+              className={`space-y-6 lg:col-span-7 ${
+                is3DActive ? 'rounded-[2px] bg-white/90 p-6 sm:p-8' : ''
+              }`}
+            >
+              <p className="prose-measure text-[17px] leading-[1.7] text-charcoal">
+                {homeCopy.provider.body}
+              </p>
 
-                <p className="mt-5 max-w-[62ch] text-[17px] leading-[1.6] text-ink/85 md:text-[18px]">
-                  {homeCopy.providerSection.body}
-                </p>
+              <ul className="space-y-2 border-t border-linen pt-5 text-[15px] text-charcoal/90">
+                {provider.credentials.map((credential) => (
+                  <li key={credential}>{credential}</li>
+                ))}
+              </ul>
 
-                <p className="mt-4 text-[16px] font-medium text-tide">
-                  {provider.name} · {provider.title}
-                </p>
+              <ClinicPhotoPlaceholder
+                ariaLabel={homeCopy.provider.portraitPlaceholder}
+                subtitle={homeCopy.provider.portraitPlaceholder}
+                className="aspect-[4/3] max-w-sm"
+              />
 
-                <ul className="mt-6 space-y-3 border-t border-ink/10 pt-6">
-                  {provider.credentials.map((credential) => (
-                    <li
-                      key={credential}
-                      className="flex items-start gap-3 text-[16px] leading-[1.55] text-ink/85 md:text-[17px]"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-tide"
-                      />
-                      <span>{credential}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-8">
-                  <Link
-                    to="/about"
-                    className="inline-flex h-[52px] items-center justify-center whitespace-nowrap rounded-full border border-tide bg-transparent px-6 text-[16px] font-semibold text-tide transition-colors duration-200 hover:bg-mist"
-                  >
-                    {homeCopy.providerSection.linkLabel}
-                  </Link>
-                </div>
+              <div>
+                <Link
+                  to="/about"
+                  className="inline-flex min-h-[44px] items-center font-serif text-[15px] tracking-[0.06em] uppercase text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+                >
+                  {homeCopy.provider.linkLabel}
+                </Link>
               </div>
             </div>
-          </EditorialReveal>
+          </div>
         </div>
       </section>
 
-      {/* 5. How it works — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-            {homeCopy.howItWorks.heading}
-          </h2>
+      {/* Decorative full-width stone texture strip (360px tall; desktop-only subtle parallax) */}
+      <ParallaxStoneStrip
+        src="/images/texture-stone.webp"
+        width={1600}
+        height={900}
+      />
 
-          <ol className="mt-10 grid items-stretch gap-6 md:grid-cols-3">
+      {/* 5. HOW IT WORKS (solid stone band; scrolls over drop) */}
+      <section
+        id="how"
+        ref={howRef}
+        className="relative z-10 border-b border-linen bg-stone py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <h2>{homeCopy.howItWorks.heading}</h2>
+            <CenteredSectionRule />
+          </div>
+
+          <ol className="mt-14 grid gap-10 md:grid-cols-3 lg:gap-14">
             {homeCopy.howItWorks.steps.map((step) => (
-              <li
-                key={step.number}
-                className="flex h-full flex-col rounded-[16px] border border-ink/10 bg-pearl p-6"
-              >
-                <span
+              <li key={step.number} className="space-y-3">
+                <p
                   aria-hidden="true"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-seaglass/55 font-serif text-[20px] font-medium tabular-nums text-ink"
+                  className="font-serif text-[48px] font-normal leading-none text-forest/75"
                 >
                   {step.number}
-                </span>
-                <h3 className="mt-5 font-serif text-[22px] font-medium text-ink">
-                  {step.title}
-                </h3>
-                <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-ink/80 md:text-[17px]">
-                  {step.description}
+                </p>
+                <h3>{step.title}</h3>
+                <p className="text-[16px] leading-[1.7] text-charcoal/90">
+                  {step.body}
                 </p>
               </li>
             ))}
           </ol>
 
-          <div className="mt-10">
-            <motion.button
+          <div className="mt-12 text-center">
+            <TapButton
               type="button"
-              whileTap={{ scale: 0.97 }}
-              transition={TAP_TRANSITION}
-              onClick={openBookingChooser}
-              className="inline-flex h-[52px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose px-6 text-[16px] font-semibold text-pearl transition-colors duration-200 hover:bg-rose-hover"
+              onClick={() => openBookingChooser()}
+              className="btn-primary"
             >
-              {homeCopy.howItWorks.ctaLabel}
-            </motion.button>
+              {navigation.ctaLabel}
+            </TapButton>
           </div>
         </div>
       </section>
 
-      {/* 6. Reviews — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-            {homeCopy.reviewsSection.heading}
-          </h2>
+      {/* 6. REVIEWS (solid white band; scrolls over drop) */}
+      <section
+        id="reviews"
+        ref={reviewsRef}
+        className="relative z-10 border-b border-linen bg-white py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <h2>{homeCopy.reviews.heading}</h2>
+            <CenteredSectionRule />
+          </div>
 
           {reviews.length === 0 ? (
-            <div className="mt-8 rounded-[16px] border border-dashed border-ink/25 bg-mist p-6">
-              <p className="max-w-[62ch] text-[17px] leading-[1.6] text-ink/85">
-                {homeCopy.reviewsSection.emptyPlaceholder}
+            <div className="mx-auto mt-12 max-w-2xl text-center">
+              <div className="rounded-[2px] border border-dashed border-linen bg-white p-8 sm:p-12">
+                <p className="text-[16px] leading-[1.7] text-charcoal/85">
+                  {homeCopy.reviews.emptyPlaceholder}
+                </p>
+              </div>
+              <p className="mt-4 text-[14px] text-charcoal/80">
+                {homeCopy.reviews.disclaimer}
               </p>
             </div>
           ) : (
-            <div className="mt-8 grid items-stretch gap-6 md:grid-cols-3">
-              {reviews.map((review, index) => (
-                <figure
-                  key={`${review.name}-${index}`}
-                  className="flex h-full flex-col justify-between rounded-[16px] border border-ink/10 bg-mist p-6"
-                >
-                  <blockquote className="max-w-[62ch] text-[17px] leading-[1.6] text-ink">
-                    &ldquo;{review.quote}&rdquo;
+            <div className="mt-12 space-y-6">
+              <div className="grid gap-8 md:grid-cols-3">
+                {reviews.map((review) => (
+                  <blockquote
+                    key={`${review.name}-${review.quote.slice(0, 24)}`}
+                    className="flex flex-col justify-between rounded-[2px] border border-linen bg-white p-6"
+                  >
+                    <p className="text-[16px] leading-[1.7] text-charcoal">
+                      “{review.quote}”
+                    </p>
+                    <footer className="mt-5 text-[14px] text-forest">
+                      <span>{review.name}</span>
+                      {' · '}
+                      <ExternalLink
+                        href={review.url}
+                        className="inline-flex items-center gap-1 underline underline-offset-4"
+                      >
+                        {review.source}
+                      </ExternalLink>
+                    </footer>
                   </blockquote>
-                  <figcaption className="mt-4 text-[15px] text-tide">
-                    <span className="font-medium text-ink">{review.name}</span>
-                    <span aria-hidden="true"> · </span>
-                    <a
-                      href={review.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline decoration-tide/40 underline-offset-4"
-                    >
-                      {review.source}
-                    </a>
-                  </figcaption>
-                </figure>
-              ))}
+                ))}
+              </div>
+              <p className="text-center text-[14px] text-charcoal/80">
+                {homeCopy.reviews.disclaimer}
+              </p>
             </div>
           )}
-
-          <p className="mt-4 max-w-[62ch] text-[15px] text-ink/70">
-            {homeCopy.reviewsSection.disclaimer}
-          </p>
         </div>
       </section>
 
-      {/* 7. VIP teaser — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-3xl">
-            <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-              {homeCopy.vipTeaser.heading}
-            </h2>
+      {/* 7. VIP TEASER (transparent-ready when 3D runs; drop pulses 3x once at 50% in view) */}
+      <section
+        id="vip"
+        ref={vipRef}
+        className={`relative z-10 border-b border-linen py-20 lg:py-28 ${
+          is3DActive ? 'bg-linen/30' : 'bg-linen'
+        }`}
+      >
+        <div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
+          <div
+            className={`mx-auto max-w-3xl ${
+              is3DActive ? 'rounded-[2px] bg-linen/88 px-6 py-4' : ''
+            }`}
+          >
+            <h2 className="mx-auto max-w-[26ch]">{homeCopy.vip.heading}</h2>
+            <CenteredSectionRule />
           </div>
 
-          <div className="mt-8 grid items-stretch gap-6 md:grid-cols-3">
+          <div className="mt-12 grid gap-8 md:grid-cols-3">
             {vip.tiers.map((tier) => (
               <div
-                key={tier.name}
-                className="card-interactive flex h-full flex-col justify-between rounded-[16px] border border-ink/10 bg-pearl p-6"
+                key={tier.id}
+                className="card-interactive rounded-[2px] border border-forest/20 bg-white px-6 py-8"
               >
-                <div>
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h3 className="font-serif text-[22px] font-medium text-ink">
-                      {tier.name}
-                    </h3>
-                    <span className="text-[15px] font-medium tabular-nums text-tide">
-                      {tier.savings}
-                    </span>
-                  </div>
-                  <p className="mt-3 font-serif text-[28px] font-medium tabular-nums text-ink">
-                    {tier.priceMonthly}
-                  </p>
-                </div>
-                <p className="mt-3 max-w-[62ch] text-[15px] leading-[1.55] text-ink/80">
-                  {tier.description}
+                <h3 className="font-serif text-[26px] font-normal text-forest">
+                  {tier.name}
+                </h3>
+                <p className="mt-3 font-serif text-[34px] font-normal tabular-nums text-charcoal">
+                  ${tier.monthlyPrice}
+                  <span className="text-[17px] text-charcoal/75">/month</span>
                 </p>
               </div>
             ))}
           </div>
 
-          <div className="mt-8">
-            <Link
+          <div className="mt-12">
+            <TapLink
               to="/vip-program"
-              className="inline-flex h-[52px] items-center justify-center whitespace-nowrap rounded-full border border-tide bg-transparent px-6 text-[16px] font-semibold text-tide transition-colors duration-200 hover:bg-pearl"
+              className={`btn-secondary ${is3DActive ? 'bg-linen/90' : ''}`}
             >
-              {homeCopy.vipTeaser.linkLabel}
-            </Link>
+              {homeCopy.vip.ctaLabel}
+            </TapLink>
           </div>
         </div>
       </section>
 
-      {/* 8. FAQ accordion — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-10 lg:grid-cols-12">
+      {/* 8. FAQ (solid white band; scrolls over drop) */}
+      <section
+        id="faq"
+        ref={faqRef}
+        className="relative z-10 border-b border-linen bg-white py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-start gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="lg:col-span-4">
-              <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-                {homeCopy.faqSection.heading}
-              </h2>
+              <h2>{homeCopy.faq.heading}</h2>
             </div>
             <div className="lg:col-span-8">
-              <FaqAccordion items={homeCopy.faqSection.items} />
+              <FaqAccordion items={homeCopy.faq.items} />
             </div>
           </div>
         </div>
       </section>
 
-      {/* 9. Final CTA band — ink */}
-      <FinalCtaBand />
+      {/* 9. LOCATION (solid stone band; scrolls over drop) */}
+      <section
+        id="location"
+        ref={locationRef}
+        className="relative z-10 border-b border-linen bg-stone py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
+          <h2 className="inline-flex items-center justify-center gap-3">
+            <MapPin
+              className="h-7 w-7 shrink-0 text-forest"
+              aria-hidden="true"
+            />
+            <span>{homeCopy.location.heading}</span>
+          </h2>
+          <CenteredSectionRule />
 
-      {/* 10. Optional "Book, gift and shop online" Vagaro strip — pearl (only rendered when visible) */}
-      {vagaroLinks.length > 0 && (
-        <section className="bg-pearl py-14 md:py-20">
-          <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-3xl">
-              <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-                {vagaroCopy.homeHeading}
-              </h2>
-              <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-ink/80 md:text-[17px]">
-                {vagaroCopy.homeSubheading}
-              </p>
-            </div>
+          <p className="mt-4 font-sans text-[17px] text-charcoal">
+            {business.address}
+          </p>
 
-            <div
-              className={`-mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:items-stretch lg:overflow-visible lg:px-0 lg:pb-0 ${
-                vagaroLinks.length === 1
-                  ? 'lg:grid-cols-1'
-                  : vagaroLinks.length === 2
-                    ? 'lg:grid-cols-2'
-                    : vagaroLinks.length === 3
-                      ? 'lg:grid-cols-3'
-                      : 'lg:grid-cols-4'
-              }`}
-            >
-              {vagaroLinks.map((link) => (
-                <VagaroLink
-                  key={link.key}
-                  link={link}
-                  showIcon={false}
-                  className="card-interactive flex w-[260px] shrink-0 snap-start flex-col justify-between rounded-[16px] border border-ink/10 bg-mist p-6 lg:w-auto"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <span className="font-serif text-[20px] font-medium leading-snug text-ink">
-                        {link.label}
-                      </span>
-                      <ExternalLink
-                        className="mt-1 h-4 w-4 shrink-0 text-tide"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <p className="mt-2.5 max-w-[62ch] text-[15px] leading-[1.55] text-ink/80">
-                      {link.blurb}
-                    </p>
+          <div className="mt-12 grid gap-8 text-left md:grid-cols-2">
+            {/* Aesthetic office weekly hours */}
+            <div className="rounded-[2px] border border-linen bg-white p-6 sm:p-8">
+              <div className="border-b border-linen pb-4">
+                <h3>{footerCopy.aestheticHoursLabel}</h3>
+                <p className="mt-1.5 font-sans text-[14px] font-semibold text-forest">
+                  {aestheticStatus}
+                </p>
+              </div>
+              <dl className="mt-4 divide-y divide-linen text-[15px]">
+                {aestheticWeeklyRows.map((row) => (
+                  <div
+                    key={row.dayKey}
+                    className={`flex items-baseline justify-between gap-4 px-2.5 py-2.5 ${
+                      row.isToday
+                        ? 'bg-stone font-semibold text-forest'
+                        : 'text-charcoal/85'
+                    }`}
+                  >
+                    <dt>
+                      {row.label}
+                      {row.isToday && (
+                        <span className="ml-2 font-sans text-[12px] font-semibold uppercase tracking-[0.04em] text-forest">
+                          Today
+                        </span>
+                      )}
+                    </dt>
+                    <dd className="tabular-nums text-right">
+                      {row.hoursLabel}
+                    </dd>
                   </div>
-                </VagaroLink>
-              ))}
+                ))}
+              </dl>
+            </div>
+
+            {/* Medical practice weekly hours */}
+            <div className="rounded-[2px] border border-linen bg-white p-6 sm:p-8">
+              <div className="border-b border-linen pb-4">
+                <h3>{footerCopy.medicalHoursLabel}</h3>
+                <p className="mt-1.5 font-sans text-[14px] font-semibold text-forest">
+                  {medicalStatus}
+                </p>
+              </div>
+              <dl className="mt-4 divide-y divide-linen text-[15px]">
+                {medicalWeeklyRows.map((row) => (
+                  <div
+                    key={row.dayKey}
+                    className={`flex items-baseline justify-between gap-4 px-2.5 py-2.5 ${
+                      row.isToday
+                        ? 'bg-stone font-semibold text-forest'
+                        : 'text-charcoal/85'
+                    }`}
+                  >
+                    <dt>
+                      {row.label}
+                      {row.isToday && (
+                        <span className="ml-2 font-sans text-[12px] font-semibold uppercase tracking-[0.04em] text-forest">
+                          Today
+                        </span>
+                      )}
+                    </dt>
+                    <dd className="tabular-nums text-right">
+                      {row.hoursLabel}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
             </div>
           </div>
-        </section>
-      )}
 
-      {/* 11. Newsletter strip — mist */}
-      <section className="bg-mist py-12 md:py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <NewsletterSignup variant="strip" />
+          <div className="mt-10">
+            <TrackedLink
+              href={business.mapsUrl}
+              location="home_location"
+              showExternalIcon
+              srOnlyNewTabNotice
+              className="btn-secondary"
+            >
+              <span>{homeCopy.location.directionsLabel}</span>
+            </TrackedLink>
+          </div>
         </div>
       </section>
+
+      {/* 10. FINAL CTA (forest band with CSS ripple continuation or still SVG ripple on reduced motion) */}
+      <section
+        id="final-cta"
+        ref={finalCtaRef}
+        className={`dark-surface relative z-10 overflow-hidden py-24 text-stone lg:py-32 ${
+          is3DActive ? 'bg-forest/88' : 'bg-forest'
+        }`}
+      >
+        {/* Still concentric sage SVG ripple when prefers-reduced-motion is active */}
+        {dropCapability.prefersReducedMotion && (
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 600 320"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-30"
+            preserveAspectRatio="xMidYMid slice"
+          >
+            <circle
+              cx="300"
+              cy="160"
+              r="72"
+              fill="none"
+              stroke="#A4B7AB"
+              strokeWidth="1.2"
+            />
+            <circle
+              cx="300"
+              cy="160"
+              r="138"
+              fill="none"
+              stroke="#A4B7AB"
+              strokeWidth="1"
+              opacity="0.7"
+            />
+            <circle
+              cx="300"
+              cy="160"
+              r="210"
+              fill="none"
+              stroke="#A4B7AB"
+              strokeWidth="0.9"
+              opacity="0.45"
+            />
+          </svg>
+        )}
+
+        {/* Soft CSS ripple across the band behind the H2 continued from the 3D drop impact */}
+        {is3DActive && finalRippleActive && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <span
+              className="serenity-cta-ring"
+              style={{ animationDelay: '0ms' }}
+            />
+            <span
+              className="serenity-cta-ring"
+              style={{ animationDelay: '250ms' }}
+            />
+            <span
+              className="serenity-cta-ring"
+              style={{ animationDelay: '500ms' }}
+            />
+          </div>
+        )}
+
+        <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6 lg:px-8">
+          <div
+            className={
+              is3DActive ? 'rounded-[2px] bg-forest/92 px-6 py-4' : ''
+            }
+          >
+            <h2 className="text-stone">{homeCopy.finalCta.heading}</h2>
+            <CenteredSectionRule tone="sage" />
+          </div>
+          <div className="mt-9 flex flex-col items-center gap-4">
+            <TapButton
+              type="button"
+              onClick={() => openBookingChooser()}
+              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-[2px] bg-sage px-[28px] font-serif text-[15px] font-normal tracking-[0.06em] uppercase text-charcoal transition-colors duration-200 hover:bg-stone hover:text-charcoal"
+            >
+              {navigation.ctaLabel}
+            </TapButton>
+            <TrackedLink
+              href={business.phones.guestRelationsHref}
+              location="home_final_cta"
+              line="guest_relations"
+              className="inline-flex min-h-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-stone underline decoration-stone/70 underline-offset-4 transition-colors duration-150 hover:text-white"
+            >
+              Call {business.phones.guestRelations}
+            </TrackedLink>
+          </div>
+        </div>
+      </section>
+
+      {/* 11. NEWSLETTER (solid stone strip; scrolls over drop) */}
+      <div className="relative z-10 bg-stone">
+        <NewsletterSignup sectionRef={newsletterRef} />
+      </div>
     </div>
   );
 }

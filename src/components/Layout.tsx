@@ -16,13 +16,15 @@ export function Layout() {
 
   const focusPageHeading = () => {
     requestAnimationFrame(() => {
-      const heading = document.querySelector<HTMLHeadingElement>('main h1');
-      if (heading) {
-        if (!heading.hasAttribute('tabindex')) {
-          heading.setAttribute('tabindex', '-1');
+      requestAnimationFrame(() => {
+        const heading = document.querySelector<HTMLHeadingElement>('main h1');
+        if (heading) {
+          if (!heading.hasAttribute('tabindex')) {
+            heading.setAttribute('tabindex', '-1');
+          }
+          heading.focus({ preventScroll: true });
         }
-        heading.focus({ preventScroll: true });
-      }
+      });
     });
   };
 
@@ -44,11 +46,10 @@ export function Layout() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-mist text-ink pb-[88px] md:pb-0">
-      {/* Skip link as the very first focusable element */}
+    <div className="relative flex min-h-screen flex-col bg-stone pb-[92px] text-charcoal md:pb-0">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:inline-flex focus:min-h-[44px] focus:items-center focus:rounded-full focus:bg-ink focus:px-5 focus:py-2 focus:text-[16px] focus:font-semibold focus:text-pearl"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:inline-flex focus:min-h-[48px] focus:items-center focus:rounded-[2px] focus:bg-forest focus:px-5 focus:py-2 focus:font-serif focus:text-[15px] focus:tracking-[0.06em] focus:uppercase focus:text-stone"
       >
         {navigation.skipToContentLabel}
       </a>
@@ -56,7 +57,7 @@ export function Layout() {
       <DemoBanner />
       <SiteHeader />
 
-      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+      <main id="main-content" tabIndex={-1} className="relative flex-1 focus:outline-none">
         {prefersReducedMotion ? (
           <div key={pathname}>{outlet}</div>
         ) : (
@@ -66,7 +67,7 @@ export function Layout() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             >
               {outlet}
             </motion.div>

@@ -1,534 +1,548 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'motion/react';
-import { ExternalLink, Mail, MapPin, Phone } from 'lucide-react';
-import { business, contactCopy, seo } from '../content/site';
+import { motion, useReducedMotion } from 'motion/react';
+import { ArrowUpRight, Loader2, Mail, MapPin, Phone } from 'lucide-react';
+import { business, seo } from '../content/site';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
 import { trackEvent } from '../lib/analytics';
+import { getOpenStatus, getWeeklyHourRows } from '../utils/hours';
+import { TapButton } from '../components/MotionPrimitives';
 import { TrackedLink } from '../components/TrackedLink';
-import {
-  getCurrentDayKey,
-  getOpenStatus,
-  getWeeklyScheduleRows,
-} from '../utils/hours';
 
-interface InquiryErrors {
+const TOPICS = [
+  'Aesthetic services',
+  'Medical practice',
+  'VIP membership',
+  'Something else',
+] as const;
+
+type InquiryTopic = (typeof TOPICS)[number];
+
+interface ContactFormErrors {
   name?: string;
   email?: string;
   phone?: string;
   message?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_MESSAGE_LENGTH = 500;
 
-function countDigits(value: string): number {
-  return value.replace(/\D/g, '').length;
+function isValidEmail(raw: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim());
+}
+
+function countPhoneDigits(raw: string): number {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('1')) {
+    return 10;
+  }
+  return digits.length;
 }
 
 export function ContactPage() {
-  useDocumentMeta({
-    title: seo.routes.contact.title,
-    description: seo.routes.contact.description,
-  });
+  useDocumentMeta(seo.contact.title, seo.contact.description);
+  const prefersReducedMotion = useReducedMotion();
 
-  const [now, setNow] = useState(() => new Date());
+  const aestheticStatus = getOpenStatus(business.hours.aesthetic);
+  const medicalStatus = getOpenStatus(business.hours.medical);
+  const aestheticRows = getWeeklyHourRows(business.hours.aesthetic);
+  const medicalRows = getWeeklyHourRows(business.hours.medical);
 
-  // Inquiry form state
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [topic, setTopic] = useState(contactCopy.form.topics[0]);
+  const [topic, setTopic] = useState<InquiryTopic>('Aesthetic services');
   const [message, setMessage] = useState('');
-  const [errors, setErrors] = useState<InquiryErrors>({});
-  const [statusAnnouncement, setStatusAnnouncement] = useState('');
+  const [errors, setErrors] = useState<ContactFormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
-  const submitTimerRef = useRef<number | null>(null);
-  const isSubmittingRef = useRef(false);
+  const submitLockRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    const intervalId = window.setInterval(() => setNow(new Date()), 60_000);
     return () => {
-      window.clearInterval(intervalId);
-      if (submitTimerRef.current !== null) {
-        window.clearTimeout(submitTimerRef.current);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
       }
     };
   }, []);
 
-  const todayKey = getCurrentDayKey(now, business.timezone);
-  const aestheticStatus = getOpenStatus(
-    business.hours.aesthetic,
-    now,
-    business.timezone,
-    { variant: 'detailed' }
-  );
-  const medicalStatus = getOpenStatus(
-    business.hours.medical,
-    now,
-    business.timezone,
-    { variant: 'detailed' }
-  );
-  const aestheticWeek = getWeeklyScheduleRows(business.hours.aesthetic);
-  const medicalWeek = getWeeklyScheduleRows(business.hours.medical);
-
-  const handleInquirySubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting || isSubmittingRef.current) return;
+    if (submitLockRef.current || isSubmitting) return;
 
-    const nextErrors: InquiryErrors = {};
+    const nextErrors: ContactFormErrors = {};
     if (!name.trim()) {
       nextErrors.name = 'Enter your name.';
     }
-    if (!EMAIL_PATTERN.test(email.trim())) {
+    if (!isValidEmail(email)) {
       nextErrors.email = 'Enter a valid email address.';
     }
-    if (phone.trim() && countDigits(phone) !== 10) {
+    if (phone.trim() && countPhoneDigits(phone) !== 10) {
       nextErrors.phone = 'Enter a phone number with 10 digits, or leave it blank.';
     }
     if (!message.trim()) {
-      nextErrors.message = 'Enter a short message.';
-    } else if (message.length > contactCopy.form.maxMessageLength) {
-      nextErrors.message = `Keep your message under ${contactCopy.form.maxMessageLength} characters.`;
+      nextErrors.message = 'Enter your message.';
+    } else if (message.length > MAX_MESSAGE_LENGTH) {
+      nextErrors.message = `Keep your message under ${MAX_MESSAGE_LENGTH} characters.`;
     }
 
-    setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
-      setStatusAnnouncement(Object.values(nextErrors).join(' '));
-      const firstInvalidId = nextErrors.name
-        ? 'inquiry-name'
-        : nextErrors.email
-          ? 'inquiry-email'
-          : nextErrors.phone
-            ? 'inquiry-phone'
-            : nextErrors.message
-              ? 'inquiry-message'
-              : null;
-      if (firstInvalidId) {
-        document.getElementById(firstInvalidId)?.focus();
-      }
+      setErrors(nextErrors);
       return;
     }
 
-    setStatusAnnouncement('');
-    isSubmittingRef.current = true;
+    setErrors({});
+    submitLockRef.current = true;
     setIsSubmitting(true);
 
     // TODO: connect to approved inbox/CRM
-    submitTimerRef.current = window.setTimeout(() => {
-      isSubmittingRef.current = false;
+    timerRef.current = window.setTimeout(() => {
       setIsSubmitting(false);
-      setIsSubmitted(true);
-      setStatusAnnouncement(contactCopy.form.successHeading);
+      submitLockRef.current = false;
       trackEvent('contact_form_submit', { type: 'general' });
+      setIsSubmitted(true);
     }, 600);
   };
 
   return (
     <div>
-      {/* Header + 3 large tap targets — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      {/* Header band */}
+      <section className="border-b border-linen bg-stone py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
-            <h1
-              tabIndex={-1}
-              className="font-serif text-[clamp(2.5rem,4.5vw,3.75rem)] font-medium leading-[1.1] tracking-[-0.02em] text-ink"
-            >
-              {contactCopy.heading}
+            <h1 tabIndex={-1} className="font-serif font-normal text-forest">
+              Contact Skin Serenity
             </h1>
-            <p className="mt-5 max-w-[62ch] text-[18px] leading-[1.6] text-ink/85 md:text-[20px]">
-              {contactCopy.intro}
+            <p className="prose-measure mt-6 text-[18px] leading-[1.7] text-charcoal">
+              Call, email or visit us in Bay Ridge. Aesthetic and medical
+              offices keep different hours.
             </p>
           </div>
 
-          {/* Three large tap targets in a row */}
-          <div className="mt-10 grid gap-4 md:grid-cols-3">
+          {/* Three large tap targets */}
+          <div className="mt-10 grid gap-5 md:grid-cols-3">
             <TrackedLink
-              trackingType="phone"
-              phoneLine="guest_relations"
               href={business.phones.guestRelationsHref}
-              className="flex min-h-[104px] items-start gap-4 rounded-[16px] border border-ink/10 bg-pearl p-6 transition-colors duration-150 hover:border-tide/50"
+              location="contact_hero"
+              line="guest_relations"
+              className="group flex min-h-[120px] flex-col justify-between rounded-[2px] border border-linen bg-white p-6 transition-colors duration-150 hover:border-forest hover:bg-linen/30"
             >
-              <span
-                aria-hidden="true"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-seaglass/45 text-tide"
-              >
-                <Phone className="h-5 w-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[15px] text-ink/75">
-                  {contactCopy.quickActions.callLabel}
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-serif text-[14px] tracking-[0.06em] uppercase text-forest">
+                  Call guest relations
                 </span>
-                <span className="mt-1 block text-[19px] font-semibold tabular-nums text-tide">
-                  {business.phones.guestRelations}
-                </span>
+                <Phone
+                  className="h-5 w-5 text-forest"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+              </div>
+              <span className="mt-4 font-serif text-[26px] font-normal tabular-nums text-forest underline decoration-forest/40 underline-offset-4 group-hover:decoration-forest">
+                {business.phones.guestRelations}
               </span>
             </TrackedLink>
 
             <TrackedLink
-              trackingType="email"
               href={`mailto:${business.email}`}
-              className="flex min-h-[104px] items-start gap-4 rounded-[16px] border border-ink/10 bg-pearl p-6 transition-colors duration-150 hover:border-tide/50"
+              location="contact_hero"
+              className="group flex min-h-[120px] flex-col justify-between rounded-[2px] border border-linen bg-white p-6 transition-colors duration-150 hover:border-forest hover:bg-linen/30"
             >
-              <span
-                aria-hidden="true"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-seaglass/45 text-tide"
-              >
-                <Mail className="h-5 w-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[15px] text-ink/75">
-                  {contactCopy.quickActions.emailLabel}
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-serif text-[14px] tracking-[0.06em] uppercase text-forest">
+                  Email
                 </span>
-                <span className="mt-1 block break-all text-[17px] font-semibold text-tide">
-                  {business.email}
-                </span>
+                <Mail
+                  className="h-5 w-5 text-forest"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+              </div>
+              <span className="mt-4 break-all font-serif text-[20px] font-normal text-forest underline decoration-forest/40 underline-offset-4 group-hover:decoration-forest">
+                {business.email}
               </span>
             </TrackedLink>
 
             <TrackedLink
-              trackingType="directions"
               href={business.mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex min-h-[104px] items-start gap-4 rounded-[16px] border border-ink/10 bg-pearl p-6 transition-colors duration-150 hover:border-tide/50"
+              location="contact_hero"
+              className="group flex min-h-[120px] flex-col justify-between rounded-[2px] border border-linen bg-white p-6 transition-colors duration-150 hover:border-forest hover:bg-linen/30"
             >
-              <span
-                aria-hidden="true"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-seaglass/45 text-tide"
-              >
-                <MapPin className="h-5 w-5" />
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[15px] text-ink/75">
-                  {contactCopy.quickActions.directionsLabel}
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-serif text-[14px] tracking-[0.06em] uppercase text-forest">
+                  Get directions
                 </span>
-                <span className="mt-1 block text-[17px] font-semibold text-tide">
-                  {business.shortAddress}, {business.neighborhood}
+                <ArrowUpRight
+                  className="h-5 w-5 text-forest"
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                />
+              </div>
+              <div className="mt-4">
+                <span className="block font-serif text-[22px] font-normal text-forest underline decoration-forest/40 underline-offset-4 group-hover:decoration-forest">
+                  9920 4th Avenue, Suite 206
                 </span>
-              </span>
+                <span className="mt-1 block text-[13px] text-charcoal/70">
+                  Brooklyn, NY 11209 · opens Google Maps in a new tab
+                </span>
+              </div>
             </TrackedLink>
           </div>
         </div>
       </section>
 
-      {/* Two hours cards side by side — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid items-stretch gap-8 md:grid-cols-2">
-            {/* Aesthetic office */}
-            <div className="flex h-full flex-col justify-between rounded-[16px] border border-ink/10 bg-mist p-6">
-              <div>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-serif text-[22px] font-medium tracking-[-0.01em] text-ink">
-                    {contactCopy.hours.aestheticHeading}
-                  </h2>
-                  <p className="text-[15px] font-medium tabular-nums text-tide">
-                    {aestheticStatus.text}
-                  </p>
-                </div>
+      {/* Hours & Map band */}
+      <section className="border-b border-linen bg-white py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <h2 className="font-serif font-normal text-forest">Office hours</h2>
 
-                <dl className="mt-6 space-y-1.5">
-                  {aestheticWeek.map((row) => {
-                    const isToday = row.dayKey === todayKey;
-                    return (
-                      <div
-                        key={row.dayKey}
-                        className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-[12px] px-3 py-2 text-[15px] sm:text-[16px] ${
-                          isToday
-                            ? 'bg-seaglass/45 font-semibold text-ink'
-                            : 'text-ink/85'
-                        }`}
-                      >
-                        <dt className="flex items-center gap-2">
-                          <span>{row.dayName}</span>
-                          {isToday && (
-                            <span className="text-[13px] font-medium text-tide">
-                              (Today)
-                            </span>
-                          )}
-                        </dt>
-                        <dd className="tabular-nums">{row.hoursLabel}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
+          <div className="mt-10 grid gap-8 lg:grid-cols-2">
+            {/* Aesthetic office hours card */}
+            <div className="rounded-[2px] border border-linen bg-white p-6 sm:p-8">
+              <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-linen pb-4">
+                <h3 className="font-serif text-[28px] font-normal text-forest">
+                  Aesthetic office
+                </h3>
+                <span className="text-[14px] font-semibold text-forest">
+                  {aestheticStatus}
+                </span>
               </div>
 
-              <div className="mt-6 border-t border-ink/10 pt-5">
-                <p className="text-[15px] text-ink/75">
-                  Aesthetic office phone:{' '}
-                  <TrackedLink
-                    trackingType="phone"
-                    phoneLine="aesthetic_office"
-                    href={business.phones.aestheticOfficeHref}
-                    className="inline-flex min-h-[44px] items-center font-semibold tabular-nums text-tide underline decoration-tide/45 underline-offset-4"
+              <dl className="mt-4 divide-y divide-linen/70 text-[15px]">
+                {aestheticRows.map((row) => (
+                  <div
+                    key={row.dayKey}
+                    className={`flex items-center justify-between gap-4 px-2.5 py-2.5 ${
+                      row.isToday
+                        ? 'bg-stone font-semibold text-forest'
+                        : 'text-charcoal'
+                    }`}
                   >
-                    {business.phones.aestheticOffice}
-                  </TrackedLink>
-                </p>
-              </div>
-            </div>
+                    <dt className="flex items-center gap-2">
+                      <span>{row.label}</span>
+                      {row.isToday && (
+                        <span className="text-[12px] tracking-[0.04em] uppercase text-forest">
+                          (Today)
+                        </span>
+                      )}
+                    </dt>
+                    <dd className="tabular-nums text-right">
+                      {row.hoursLabel}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
 
-            {/* Medical practice */}
-            <div className="flex h-full flex-col justify-between rounded-[16px] border border-ink/10 bg-mist p-6">
-              <div>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="font-serif text-[22px] font-medium tracking-[-0.01em] text-ink">
-                    {contactCopy.hours.medicalHeading}
-                  </h2>
-                  <p className="text-[15px] font-medium tabular-nums text-tide">
-                    {medicalStatus.text}
-                  </p>
-                </div>
-
-                <dl className="mt-6 space-y-1.5">
-                  {medicalWeek.map((row) => {
-                    const isToday = row.dayKey === todayKey;
-                    return (
-                      <div
-                        key={row.dayKey}
-                        className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-[12px] px-3 py-2 text-[15px] sm:text-[16px] ${
-                          isToday
-                            ? 'bg-seaglass/45 font-semibold text-ink'
-                            : 'text-ink/85'
-                        }`}
-                      >
-                        <dt className="flex items-center gap-2">
-                          <span>{row.dayName}</span>
-                          {isToday && (
-                            <span className="text-[13px] font-medium text-tide">
-                              (Today)
-                            </span>
-                          )}
-                        </dt>
-                        <dd className="tabular-nums">{row.hoursLabel}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-              </div>
-
-              <div className="mt-6 border-t border-ink/10 pt-5">
-                <p className="text-[15px] text-ink/75">
-                  Medical practice phone:{' '}
-                  <TrackedLink
-                    trackingType="phone"
-                    phoneLine="medical_office"
-                    href={business.phones.medicalOfficeHref}
-                    className="inline-flex min-h-[44px] items-center font-semibold tabular-nums text-tide underline decoration-tide/45 underline-offset-4"
-                  >
-                    {business.phones.medicalOffice}
-                  </TrackedLink>
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Static styled map block (no embedded iframe) — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="relative overflow-hidden rounded-[28px] border border-ink/10 bg-seaglass/30 p-8 sm:p-12">
-            {/* Subtle architectural street-grid line motif */}
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 800 320"
-              className="pointer-events-none absolute inset-0 h-full w-full text-tide/15"
-              preserveAspectRatio="xMidYMid slice"
-              fill="none"
-            >
-              <line x1="0" y1="80" x2="800" y2="80" stroke="currentColor" strokeWidth="1.5" />
-              <line x1="0" y1="160" x2="800" y2="160" stroke="currentColor" strokeWidth="2" />
-              <line x1="0" y1="240" x2="800" y2="240" stroke="currentColor" strokeWidth="1.5" />
-              <line x1="160" y1="0" x2="160" y2="320" stroke="currentColor" strokeWidth="1.5" />
-              <line x1="360" y1="0" x2="360" y2="320" stroke="currentColor" strokeWidth="2.5" />
-              <line x1="560" y1="0" x2="560" y2="320" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="560" cy="160" r="36" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="560" cy="160" r="8" fill="currentColor" />
-            </svg>
-
-            <div className="relative max-w-xl rounded-[16px] border border-ink/10 bg-pearl p-6 sm:p-8">
-              <h2 className="font-serif text-[26px] font-medium text-ink sm:text-[28px]">
-                {contactCopy.map.heading}
-              </h2>
-              <p className="mt-2 text-[17px] leading-[1.6] text-ink/85">
-                {business.address}
-              </p>
-              <div className="mt-6">
+              <div className="mt-6 border-t border-linen pt-4 text-[15px] text-charcoal">
+                Office phone:{' '}
                 <TrackedLink
-                  trackingType="directions"
-                  href={business.mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-[52px] items-center justify-center gap-2 whitespace-nowrap rounded-full border border-tide bg-pearl px-6 text-[16px] font-semibold text-tide transition-colors duration-150 hover:bg-mist"
+                  href={business.phones.aestheticOfficeHref}
+                  location="contact_hours"
+                  line="aesthetic_office"
+                  className="inline-flex min-h-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
                 >
-                  <span>{contactCopy.map.buttonLabel}</span>
-                  <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {business.phones.aestheticOffice}
+                </TrackedLink>
+              </div>
+            </div>
+
+            {/* Medical practice hours card */}
+            <div className="rounded-[2px] border border-linen bg-white p-6 sm:p-8">
+              <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-linen pb-4">
+                <h3 className="font-serif text-[28px] font-normal text-forest">
+                  Medical practice
+                </h3>
+                <span className="text-[14px] font-semibold text-forest">
+                  {medicalStatus}
+                </span>
+              </div>
+
+              <dl className="mt-4 divide-y divide-linen/70 text-[15px]">
+                {medicalRows.map((row) => (
+                  <div
+                    key={row.dayKey}
+                    className={`flex items-center justify-between gap-4 px-2.5 py-2.5 ${
+                      row.isToday
+                        ? 'bg-stone font-semibold text-forest'
+                        : 'text-charcoal'
+                    }`}
+                  >
+                    <dt className="flex items-center gap-2">
+                      <span>{row.label}</span>
+                      {row.isToday && (
+                        <span className="text-[12px] tracking-[0.04em] uppercase text-forest">
+                          (Today)
+                        </span>
+                      )}
+                    </dt>
+                    <dd className="tabular-nums text-right">
+                      {row.hoursLabel}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="mt-6 border-t border-linen pt-4 text-[15px] text-charcoal">
+                Office phone:{' '}
+                <TrackedLink
+                  href={business.phones.medicalOfficeHref}
+                  location="contact_hours"
+                  line="medical_office"
+                  className="inline-flex min-h-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
+                >
+                  {business.phones.medicalOffice}
                 </TrackedLink>
               </div>
             </div>
           </div>
+
+          {/* Styled stone location panel (no iframe) */}
+          <div className="mt-10 rounded-[2px] border border-linen bg-stone p-8 sm:p-10">
+            <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[2px] border border-forest/25 bg-white text-forest">
+                  <MapPin
+                    className="h-5 w-5"
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                  />
+                </div>
+                <div>
+                  <p className="font-serif text-[14px] tracking-[0.06em] uppercase text-forest">
+                    Bay Ridge, Brooklyn
+                  </p>
+                  <p className="mt-1 font-serif text-[24px] font-normal leading-snug text-forest sm:text-[28px]">
+                    {business.address}
+                  </p>
+                </div>
+              </div>
+
+              <div className="w-full md:w-auto">
+                <TrackedLink
+                  href={business.mapsUrl}
+                  location="contact_map_panel"
+                  className="btn-secondary w-full md:w-auto"
+                >
+                  Open in Google Maps
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </TrackedLink>
+                <p className="mt-1.5 text-[12px] text-charcoal/70 md:text-right">
+                  opens Google Maps in a new tab
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* General inquiry form + privacy note beside it — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <div className="grid gap-12 lg:grid-cols-12">
-            {/* Form */}
-            <div className="lg:col-span-8">
-              <h2 className="font-serif text-[28px] font-medium tracking-[-0.01em] text-ink sm:text-[35px]">
-                {contactCopy.form.heading}
+      {/* General inquiry form band */}
+      <section className="bg-stone py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid gap-10 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.8fr)] lg:items-start">
+            <div className="rounded-[2px] border border-linen bg-white p-6 sm:p-10">
+              <h2 className="font-serif text-[32px] font-normal text-forest md:text-[38px]">
+                Send a message
               </h2>
-
-              <div className="sr-only" aria-live="polite">
-                {statusAnnouncement}
-              </div>
 
               {isSubmitted ? (
                 <div
+                  role="status"
                   aria-live="polite"
-                  className="mt-8 rounded-[16px] border border-ink/10 bg-mist p-6"
+                  className="mt-8 rounded-[2px] border border-linen bg-stone/60 p-6 sm:p-8"
                 >
-                  <h3 className="font-serif text-[22px] font-medium text-ink">
-                    {contactCopy.form.successHeading}
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full border border-forest/25 bg-white">
+                    <svg
+                      viewBox="0 0 36 36"
+                      className="h-7 w-7 text-forest"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <motion.path
+                        d="M8 18.5L15 25.5L28 11.5"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        initial={{ pathLength: prefersReducedMotion ? 1 : 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{
+                          duration: prefersReducedMotion ? 0 : 0.45,
+                          ease: [0.22, 1, 0.36, 1],
+                        }}
+                      />
+                    </svg>
+                  </div>
+
+                  <h3 className="mt-4 font-serif text-[26px] font-normal text-forest">
+                    Message received, {name.trim()}.
                   </h3>
-                  <p className="mt-2 max-w-[62ch] text-[17px] leading-[1.6] text-ink/85">
-                    {contactCopy.form.successBody}
+                  <p className="mt-2 max-w-[52ch] text-[16px] leading-[1.7] text-charcoal">
+                    Our team will reply during office hours. Need us sooner?
+                    Call{' '}
+                    <TrackedLink
+                      href={business.phones.guestRelationsHref}
+                      location="contact_form_success"
+                      line="guest_relations"
+                      className="font-semibold tabular-nums text-forest underline underline-offset-4"
+                    >
+                      {business.phones.guestRelations}
+                    </TrackedLink>
+                    .
                   </p>
-                  <p className="mt-3 text-[14px] text-ink/70">
-                    {contactCopy.form.demoNote}
+                  <p className="mt-3 text-[14px] text-forest">
+                    (Demo: nothing was sent.)
                   </p>
                 </div>
               ) : (
                 <form
-                  onSubmit={handleInquirySubmit}
+                  onSubmit={handleSubmit}
                   noValidate
                   className="mt-8 space-y-5"
                 >
                   <div className="grid gap-5 sm:grid-cols-2">
                     <div>
                       <label
-                        htmlFor="inquiry-name"
-                        className="block text-[15px] font-medium text-ink"
+                        htmlFor="contact-name"
+                        className="block text-[14px] font-semibold text-forest"
                       >
-                        {contactCopy.form.nameLabel}
+                        Name
                       </label>
                       <input
-                        id="inquiry-name"
+                        id="contact-name"
                         name="name"
                         type="text"
                         autoComplete="name"
+                        required
                         value={name}
                         onChange={(e) => {
                           setName(e.target.value);
-                          setErrors((prev) => ({ ...prev, name: undefined }));
+                          if (errors.name) {
+                            setErrors((prev) => ({ ...prev, name: undefined }));
+                          }
                         }}
-                        aria-required="true"
                         aria-invalid={Boolean(errors.name)}
                         aria-describedby={
-                          errors.name ? 'inquiry-name-error' : undefined
+                          errors.name ? 'contact-name-error' : undefined
                         }
-                        className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] text-ink"
+                        className="mt-1.5 min-h-[48px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] text-charcoal"
                       />
-                      {errors.name && (
-                        <p
-                          id="inquiry-name-error"
-                          className="mt-1.5 text-[14px] font-medium text-rose"
-                        >
-                          {errors.name}
-                        </p>
-                      )}
+                      <div aria-live="polite">
+                        {errors.name && (
+                          <p
+                            id="contact-name-error"
+                            className="mt-1 text-[13px] font-semibold text-forest"
+                          >
+                            {errors.name}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div>
                       <label
-                        htmlFor="inquiry-email"
-                        className="block text-[15px] font-medium text-ink"
+                        htmlFor="contact-email"
+                        className="block text-[14px] font-semibold text-forest"
                       >
-                        {contactCopy.form.emailLabel}
+                        Email
                       </label>
                       <input
-                        id="inquiry-email"
+                        id="contact-email"
                         name="email"
                         type="email"
                         autoComplete="email"
+                        required
+                        placeholder="you@example.com"
                         value={email}
                         onChange={(e) => {
                           setEmail(e.target.value);
-                          setErrors((prev) => ({ ...prev, email: undefined }));
+                          if (errors.email) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              email: undefined,
+                            }));
+                          }
                         }}
-                        aria-required="true"
                         aria-invalid={Boolean(errors.email)}
                         aria-describedby={
-                          errors.email ? 'inquiry-email-error' : undefined
+                          errors.email ? 'contact-email-error' : undefined
                         }
-                        className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] text-ink"
+                        className="mt-1.5 min-h-[48px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] text-charcoal placeholder:text-charcoal/40"
                       />
-                      {errors.email && (
-                        <p
-                          id="inquiry-email-error"
-                          className="mt-1.5 text-[14px] font-medium text-rose"
-                        >
-                          {errors.email}
-                        </p>
-                      )}
+                      <div aria-live="polite">
+                        {errors.email && (
+                          <p
+                            id="contact-email-error"
+                            className="mt-1 text-[13px] font-semibold text-forest"
+                          >
+                            {errors.email}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   </div>
 
                   <div className="grid gap-5 sm:grid-cols-2">
                     <div>
                       <label
-                        htmlFor="inquiry-phone"
-                        className="block text-[15px] font-medium text-ink"
+                        htmlFor="contact-phone"
+                        className="block text-[14px] font-semibold text-forest"
                       >
-                        {contactCopy.form.phoneLabel}
+                        Phone (optional)
                       </label>
                       <input
-                        id="inquiry-phone"
-                        name="phone"
+                        id="contact-phone"
+                        name="tel"
                         type="tel"
+                        inputMode="tel"
                         autoComplete="tel"
+                        placeholder="(718) 555-0199"
                         value={phone}
                         onChange={(e) => {
                           setPhone(e.target.value);
-                          setErrors((prev) => ({ ...prev, phone: undefined }));
+                          if (errors.phone) {
+                            setErrors((prev) => ({
+                              ...prev,
+                              phone: undefined,
+                            }));
+                          }
                         }}
                         aria-invalid={Boolean(errors.phone)}
                         aria-describedby={
-                          errors.phone ? 'inquiry-phone-error' : undefined
+                          errors.phone ? 'contact-phone-error' : undefined
                         }
-                        className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] tabular-nums text-ink"
+                        className="mt-1.5 min-h-[48px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] tabular-nums text-charcoal placeholder:text-charcoal/40"
                       />
-                      {errors.phone && (
-                        <p
-                          id="inquiry-phone-error"
-                          className="mt-1.5 text-[14px] font-medium text-rose"
-                        >
-                          {errors.phone}
-                        </p>
-                      )}
+                      <div aria-live="polite">
+                        {errors.phone && (
+                          <p
+                            id="contact-phone-error"
+                            className="mt-1 text-[13px] font-semibold text-forest"
+                          >
+                            {errors.phone}
+                          </p>
+                        )}
+                      </div>
                     </div>
 
                     <div>
                       <label
-                        htmlFor="inquiry-topic"
-                        className="block text-[15px] font-medium text-ink"
+                        htmlFor="contact-topic"
+                        className="block text-[14px] font-semibold text-forest"
                       >
-                        {contactCopy.form.topicLabel}
+                        Topic
                       </label>
                       <select
-                        id="inquiry-topic"
+                        id="contact-topic"
                         name="topic"
                         value={topic}
-                        onChange={(e) => setTopic(e.target.value)}
-                        className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] text-ink"
+                        onChange={(e) =>
+                          setTopic(e.target.value as InquiryTopic)
+                        }
+                        className="mt-1.5 min-h-[48px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] text-charcoal"
                       >
-                        {contactCopy.form.topics.map((option) => (
-                          <option key={option} value={option}>
-                            {option}
+                        {TOPICS.map((item) => (
+                          <option key={item} value={item}>
+                            {item}
                           </option>
                         ))}
                       </select>
@@ -538,77 +552,88 @@ export function ContactPage() {
                   <div>
                     <div className="flex items-baseline justify-between gap-2">
                       <label
-                        htmlFor="inquiry-message"
-                        className="block text-[15px] font-medium text-ink"
+                        htmlFor="contact-message"
+                        className="block text-[14px] font-semibold text-forest"
                       >
-                        {contactCopy.form.messageLabel}
+                        Message
                       </label>
-                      <span
-                        aria-live="polite"
-                        className="text-[14px] tabular-nums text-ink/70"
-                      >
-                        {message.length} / {contactCopy.form.maxMessageLength}
+                      <span className="text-[13px] tabular-nums text-charcoal/70">
+                        {message.length} / {MAX_MESSAGE_LENGTH}
                       </span>
                     </div>
                     <textarea
-                      id="inquiry-message"
+                      id="contact-message"
                       name="message"
                       rows={5}
-                      maxLength={contactCopy.form.maxMessageLength}
+                      maxLength={MAX_MESSAGE_LENGTH}
+                      required
                       value={message}
                       onChange={(e) => {
                         setMessage(e.target.value);
-                        setErrors((prev) => ({ ...prev, message: undefined }));
+                        if (errors.message) {
+                          setErrors((prev) => ({
+                            ...prev,
+                            message: undefined,
+                          }));
+                        }
                       }}
-                      aria-required="true"
                       aria-invalid={Boolean(errors.message)}
                       aria-describedby={
-                        errors.message ? 'inquiry-message-error' : undefined
+                        errors.message ? 'contact-message-error' : undefined
                       }
-                      className="mt-1.5 w-full rounded-[16px] border border-ink/15 bg-mist p-4 text-[16px] leading-[1.6] text-ink"
+                      className="mt-1.5 w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-3 text-[16px] leading-relaxed text-charcoal"
                     />
-                    {errors.message && (
-                      <p
-                        id="inquiry-message-error"
-                        className="mt-1.5 text-[14px] font-medium text-rose"
-                      >
-                        {errors.message}
-                      </p>
-                    )}
+                    <div aria-live="polite">
+                      {errors.message && (
+                        <p
+                          id="contact-message-error"
+                          className="mt-1 text-[13px] font-semibold text-forest"
+                        >
+                          {errors.message}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
-                  <div>
-                    <motion.button
+                  <div className="pt-2">
+                    <TapButton
                       type="submit"
                       disabled={isSubmitting}
-                      aria-busy={isSubmitting}
-                      whileTap={isSubmitting ? undefined : { scale: 0.97 }}
-                      transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-                      className="inline-flex h-[52px] cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-rose px-6 text-[16px] font-semibold text-pearl transition-[background-color,opacity] duration-150 hover:bg-rose-hover disabled:cursor-not-allowed disabled:opacity-70"
+                      className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-70 sm:w-auto"
                     >
-                      {isSubmitting
-                        ? contactCopy.form.submittingLabel
-                        : contactCopy.form.submitLabel}
-                    </motion.button>
+                      {isSubmitting ? (
+                        <>
+                          <Loader2
+                            className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                            aria-hidden="true"
+                          />
+                          Sending message…
+                        </>
+                      ) : (
+                        'Send message'
+                      )}
+                    </TapButton>
                   </div>
                 </form>
               )}
             </div>
 
             {/* Privacy note beside the form */}
-            <aside className="lg:col-span-4 lg:pt-14">
-              <div className="rounded-[16px] border border-ink/10 bg-mist p-6">
-                <p className="text-[16px] leading-[1.6] text-ink/85">
-                  {contactCopy.form.privacyPrefix}
-                  <Link
-                    to="/privacy-policy"
-                    className="font-semibold text-tide underline decoration-tide/45 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
-                  >
-                    {contactCopy.form.privacyLinkLabel}
-                  </Link>
-                  .
-                </p>
-              </div>
+            <aside className="rounded-[2px] border border-linen bg-white p-6 sm:p-8">
+              <h3 className="font-serif text-[22px] font-normal text-forest">
+                Before you write
+              </h3>
+              <p className="mt-3 text-[16px] leading-[1.7] text-charcoal">
+                Please don&apos;t share medical details or symptoms here. Read
+                our{' '}
+                <Link
+                  to="/privacy-policy"
+                  className="text-forest underline underline-offset-4 hover:text-forest-dark"
+                >
+                  Privacy Policy
+                </Link>
+                .
+              </p>
             </aside>
           </div>
         </div>

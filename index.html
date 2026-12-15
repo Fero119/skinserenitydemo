@@ -9,7 +9,11 @@
       name="description"
       content="Physician-founded med spa in Bay Ridge, Brooklyn. Injectables, skin treatments and wellness care. Book a complimentary consultation."
     />
+    <link rel="preload" as="image" href="/images/hero-room.webp" />
+    <!-- TODO: replace with the clinic's confirmed production domain before launch -->
     <link rel="canonical" href="https://skinserenityandwellness.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Skin Serenity Aesthetics &amp; Wellness" />
     <meta
       property="og:title"
       content="Skin Serenity | Med Spa &amp; Wellness in Bay Ridge, Brooklyn"
@@ -18,23 +22,22 @@
       property="og:description"
       content="Physician-founded med spa in Bay Ridge, Brooklyn. Injectables, skin treatments and wellness care. Book a complimentary consultation."
     />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://skinserenityandwellness.com/" />
-    <!-- TODO: update deployed domain if hosted on a different production domain before launch -->
+    <!-- TODO: replace with confirmed absolute production image URL before launch -->
     <meta
       property="og:image"
       content="https://skinserenityandwellness.com/images/og-share.webp"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" as="image" href="/images/hero-room.webp" type="image/webp" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap"
-      rel="stylesheet"
+    <meta
+      name="twitter:title"
+      content="Skin Serenity | Med Spa &amp; Wellness in Bay Ridge, Brooklyn"
+    />
+    <meta
+      name="twitter:description"
+      content="Physician-founded med spa in Bay Ridge, Brooklyn. Injectables, skin treatments and wellness care. Book a complimentary consultation."
     />
     <!--
-      Structured data disabled for demo — enable only after the clinic approves:
+      JSON-LD MedicalBusiness structured data — enable only after the clinic approves:
       <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -53,8 +56,14 @@
       }
       </script>
     -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Gentium+Book+Plus:ital,wght@0,400;0,700;1,400&family=Open+Sans:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
   </head>
-  <body class="bg-mist text-ink antialiased selection:bg-seaglass selection:text-ink">
+  <body class="bg-stone text-charcoal antialiased selection:bg-sage selection:text-charcoal">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

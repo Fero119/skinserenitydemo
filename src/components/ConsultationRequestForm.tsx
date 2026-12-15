@@ -1,20 +1,36 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { animate, createScope, svg } from 'animejs';
-import { motion } from 'motion/react';
-import {
-  bookingChooserCopy,
-  business,
-  consultationFormCopy,
-  type ConsultationInterest,
-  type ConsultationTimePreference,
-  type ContactPreference,
-} from '../content/site';
+import { motion, useReducedMotion } from 'motion/react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { business } from '../content/site';
+import type { ConsultationInterest } from '../context/BookingContext';
 import { trackEvent } from '../lib/analytics';
+import { TapButton } from './MotionPrimitives';
 import { TrackedLink } from './TrackedLink';
+
+const INTEREST_OPTIONS: ConsultationInterest[] = [
+  'Injectables & Fillers',
+  'Face & Body',
+  'Health & Wellness',
+  'VIP membership',
+  'Not sure yet',
+];
+
+const TIMING_OPTIONS = [
+  'Weekday mornings',
+  'Weekday afternoons',
+  'Saturdays',
+  'Any time',
+] as const;
+
+type TimingOption = (typeof TIMING_OPTIONS)[number];
+
+const CONTACT_METHODS = ['Call', 'Text', 'Email'] as const;
+type ContactMethod = (typeof CONTACT_METHODS)[number];
 
 interface ConsultationRequestFormProps {
   initialInterest?: ConsultationInterest | null;
-  onBackToChooser: () => void;
+  onBack: () => void;
+  onClose: () => void;
 }
 
 interface Step1Errors {
@@ -30,89 +46,69 @@ interface Step2Errors {
   contactMethod?: string;
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function countPhoneDigits(raw: string): number {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('1')) {
+    return 10;
+  }
+  return digits.length;
+}
 
-function countDigits(value: string): number {
-  return value.replace(/\D/g, '').length;
+function isValidEmail(raw: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim());
 }
 
 export function ConsultationRequestForm({
-  initialInterest = null,
-  onBackToChooser,
+  initialInterest,
+  onBack,
+  onClose,
 }: ConsultationRequestFormProps) {
-  const [step, setStep] = useState<1 | 2>(1);
-  const [interest, setInterest] = useState<ConsultationInterest | null>(
-    initialInterest
-  );
-  const [timing, setTiming] = useState<ConsultationTimePreference | null>(null);
+  const prefersReducedMotion = useReducedMotion();
+  const [step, setStep] = useState<1 | 2 | 'success'>(1);
 
+  // Step 1 state
+  const [interest, setInterest] = useState<ConsultationInterest | ''>(
+    initialInterest ?? ''
+  );
+  const [timing, setTiming] = useState<TimingOption | ''>('');
+  const [step1Errors, setStep1Errors] = useState<Step1Errors>({});
+
+  // Step 2 state
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [contactMethod, setContactMethod] = useState<ContactPreference>('Call');
-  const [marketingConsent, setMarketingConsent] = useState(false);
-
-  const [step1Errors, setStep1Errors] = useState<Step1Errors>({});
+  const [contactMethod, setContactMethod] = useState<ContactMethod | ''>('');
+  const [emailConsent, setEmailConsent] = useState(false);
   const [step2Errors, setStep2Errors] = useState<Step2Errors>({});
-  const [statusAnnouncement, setStatusAnnouncement] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const tickSvgRef = useRef<SVGSVGElement | null>(null);
-  const tickCircleRef = useRef<SVGCircleElement | null>(null);
-  const tickPathRef = useRef<SVGPathElement | null>(null);
-  const submitTimerRef = useRef<number | null>(null);
-  const isSubmittingRef = useRef(false);
+  // Submit state
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const timerRef = useRef<number | null>(null);
+  const firstNameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (initialInterest) {
+      setInterest(initialInterest);
+    }
+  }, [initialInterest]);
 
   useEffect(() => {
     return () => {
-      if (submitTimerRef.current !== null) {
-        window.clearTimeout(submitTimerRef.current);
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
       }
     };
   }, []);
 
-  // Animate success tick with Anime.js v4 svg.createDrawable (skipped on reduced motion)
   useEffect(() => {
-    if (
-      !isSubmitted ||
-      !tickSvgRef.current ||
-      !tickCircleRef.current ||
-      !tickPathRef.current
-    ) {
-      return;
-    }
-
-    const prefersReducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
-
-    if (prefersReducedMotion) {
-      return;
-    }
-
-    const circleEl = tickCircleRef.current;
-    const pathEl = tickPathRef.current;
-
-    const scope = createScope({ root: tickSvgRef }).add(() => {
-      animate(svg.createDrawable(circleEl), {
-        draw: ['0 0', '0 1'],
-        duration: 420,
-        ease: 'outCubic',
+    if (step === 2) {
+      requestAnimationFrame(() => {
+        firstNameInputRef.current?.focus();
       });
-      animate(svg.createDrawable(pathEl), {
-        draw: ['0 0', '0 1'],
-        duration: 380,
-        delay: 180,
-        ease: 'outCubic',
-      });
-    });
-
-    return () => {
-      scope.revert();
-    };
-  }, [isSubmitted]);
+    }
+  }, [step]);
 
   const handleContinue = () => {
     const errors: Step1Errors = {};
@@ -120,22 +116,21 @@ export function ConsultationRequestForm({
       errors.interest = 'Choose what you are interested in.';
     }
     if (!timing) {
-      errors.timing = 'Choose a time that suits you best.';
+      errors.timing = 'Choose when suits you best.';
     }
 
-    setStep1Errors(errors);
     if (Object.keys(errors).length > 0) {
-      setStatusAnnouncement(Object.values(errors).join(' '));
+      setStep1Errors(errors);
       return;
     }
 
-    setStatusAnnouncement('');
+    setStep1Errors({});
     setStep(2);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting || isSubmittingRef.current) return;
+    if (submitLockRef.current || isSubmitting) return;
 
     const errors: Step2Errors = {};
     if (!firstName.trim()) {
@@ -144,149 +139,122 @@ export function ConsultationRequestForm({
     if (!lastName.trim()) {
       errors.lastName = 'Enter your last name.';
     }
-    if (countDigits(phone) !== 10) {
-      errors.phone = 'Enter a phone number with 10 digits';
+    if (countPhoneDigits(phone) !== 10) {
+      errors.phone = 'Enter a phone number with 10 digits.';
     }
-    if (!EMAIL_PATTERN.test(email.trim())) {
+    if (!isValidEmail(email)) {
       errors.email = 'Enter a valid email address.';
     }
     if (!contactMethod) {
-      errors.contactMethod = 'Choose how you prefer to be contacted.';
+      errors.contactMethod = 'Choose the best way to reach you.';
     }
 
-    setStep2Errors(errors);
     if (Object.keys(errors).length > 0) {
-      setStatusAnnouncement(Object.values(errors).join(' '));
-      const firstInvalidId = errors.firstName
-        ? 'consult-first-name'
-        : errors.lastName
-          ? 'consult-last-name'
-          : errors.phone
-            ? 'consult-phone'
-            : errors.email
-              ? 'consult-email'
-              : null;
-      if (firstInvalidId) {
-        document.getElementById(firstInvalidId)?.focus();
-      }
+      setStep2Errors(errors);
       return;
     }
 
-    setStatusAnnouncement('');
-    isSubmittingRef.current = true;
+    setStep2Errors({});
+    submitLockRef.current = true;
     setIsSubmitting(true);
 
     // TODO: connect to approved inbox/CRM
-    submitTimerRef.current = window.setTimeout(() => {
-      isSubmittingRef.current = false;
+    timerRef.current = window.setTimeout(() => {
       setIsSubmitting(false);
-      setIsSubmitted(true);
+      submitLockRef.current = false;
       trackEvent('contact_form_submit', { type: 'consultation' });
+      setStep('success');
     }, 600);
   };
 
-  if (isSubmitted) {
+  if (step === 'success') {
+    const methodText = contactMethod ? contactMethod.toLowerCase() : 'phone';
     return (
-      <div className="py-4 text-center sm:py-6" aria-live="polite">
-        <svg
-          ref={tickSvgRef}
-          viewBox="0 0 64 64"
-          className="mx-auto h-16 w-16"
-          fill="none"
-          aria-hidden="true"
-        >
-          <circle
-            ref={tickCircleRef}
-            cx="32"
-            cy="32"
-            r="28"
-            stroke="#2F5D62"
-            strokeWidth="2.5"
-          />
-          <path
-            ref={tickPathRef}
-            d="M20 33.5 L28 41.5 L45 23.5"
-            stroke="#2F5D62"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+      <div className="py-4 text-center" role="status" aria-live="polite">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-forest/25 bg-stone">
+          <svg
+            viewBox="0 0 36 36"
+            className="h-8 w-8 text-forest"
+            fill="none"
+            aria-hidden="true"
+          >
+            <motion.path
+              d="M8 18.5L15 25.5L28 11.5"
+              stroke="currentColor"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: prefersReducedMotion ? 1 : 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{
+                duration: prefersReducedMotion ? 0 : 0.45,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+            />
+          </svg>
+        </div>
 
-        <h3 className="mt-5 font-serif text-[28px] font-medium leading-tight text-ink">
+        <h3 className="mt-5 font-serif text-[28px] font-normal leading-tight text-forest">
           Request received, {firstName.trim()}.
         </h3>
 
-        <p className="mx-auto mt-3 max-w-[46ch] text-[17px] leading-[1.6] text-ink/85">
-          Our team will contact you by {contactMethod.toLowerCase()} to confirm
-          your consultation time. Need us sooner? Call{' '}
+        <p className="mx-auto mt-3 max-w-[46ch] text-[16px] leading-[1.7] text-charcoal">
+          Our team will contact you by {methodText} to confirm your consultation
+          time. Need us sooner? Call{' '}
           <TrackedLink
-            trackingType="phone"
-            phoneLine="guest_relations"
             href={business.phones.guestRelationsHref}
-            className="font-semibold tabular-nums text-tide underline decoration-tide/45 underline-offset-4"
+            location="consultation_success"
+            line="guest_relations"
+            className="font-semibold tabular-nums text-forest underline underline-offset-4"
           >
             {business.phones.guestRelations}
           </TrackedLink>
           .
         </p>
 
-        <p className="mt-4 text-[14px] text-ink/70">
-          {consultationFormCopy.demoNote}
+        <p className="mt-4 text-[14px] text-forest">
+          (Demo: nothing was sent.)
         </p>
+
+        <div className="mt-7 flex justify-center">
+          <TapButton type="button" onClick={onClose} className="btn-secondary">
+            Close
+          </TapButton>
+        </div>
       </div>
     );
   }
 
   return (
     <div>
-      {/* Back to booking options + progress header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={step === 2 ? () => setStep(1) : onBackToChooser}
-          className="inline-flex min-h-[44px] cursor-pointer items-center text-[15px] font-semibold text-tide underline decoration-tide/45 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
-        >
-          {step === 2
-            ? consultationFormCopy.backLabel
-            : bookingChooserCopy.backToOptionsLabel}
-        </button>
-
-        <span className="text-[14px] font-medium tabular-nums text-tide">
-          Step {step} of 2
-        </span>
-      </div>
-
-      {/* Progress bar */}
-      <div
-        role="progressbar"
-        aria-valuenow={step}
-        aria-valuemin={1}
-        aria-valuemax={2}
-        aria-label={`Step ${step} of 2`}
-        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist"
-      >
+      {/* Step progress bar */}
+      <div className="mb-6">
+        <div className="flex items-center justify-between text-[13px] font-semibold tracking-[0.04em] uppercase text-forest">
+          <span>Step {step} of 2</span>
+          <span className="font-normal normal-case tracking-normal text-charcoal/70">
+            {step === 1 ? 'Your preferences' : 'Your contact details'}
+          </span>
+        </div>
         <div
-          className={`h-full rounded-full bg-tide transition-transform duration-200 origin-left ${
-            step === 1 ? 'scale-x-50' : 'scale-x-100'
-          }`}
-        />
-      </div>
-
-      {/* Screen-reader live region for inline validation announcements */}
-      <div className="sr-only" aria-live="polite">
-        {statusAnnouncement}
+          className="mt-2 h-1.5 w-full overflow-hidden rounded-[2px] bg-linen"
+          aria-hidden="true"
+        >
+          <div
+            className="h-full w-full origin-left bg-forest transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            style={{ transform: step === 1 ? 'scaleX(0.5)' : 'scaleX(1)' }}
+          />
+        </div>
       </div>
 
       {step === 1 ? (
-        <div className="mt-6 space-y-6">
+        <div className="space-y-6">
           {/* Interest selection */}
           <fieldset>
-            <legend className="text-[16px] font-semibold text-ink">
-              {consultationFormCopy.interestLabel}
+            <legend className="font-serif text-[20px] font-normal text-forest">
+              What are you interested in?
             </legend>
             <div className="mt-3 flex flex-wrap gap-2.5">
-              {consultationFormCopy.interests.map((option) => {
+              {INTEREST_OPTIONS.map((option) => {
                 const selected = interest === option;
                 return (
                   <button
@@ -295,12 +263,15 @@ export function ConsultationRequestForm({
                     aria-pressed={selected}
                     onClick={() => {
                       setInterest(option);
-                      setStep1Errors((prev) => ({ ...prev, interest: undefined }));
+                      setStep1Errors((prev) => ({
+                        ...prev,
+                        interest: undefined,
+                      }));
                     }}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border px-4 text-[15px] font-medium transition-colors duration-150 ${
+                    className={`min-h-[44px] cursor-pointer rounded-[2px] border px-4 py-2 text-[15px] transition-colors duration-150 ${
                       selected
-                        ? 'border-tide bg-seaglass text-ink'
-                        : 'border-ink/15 bg-mist text-ink hover:border-tide/60 hover:text-tide'
+                        ? 'border-forest bg-sage font-semibold text-charcoal'
+                        : 'border-linen bg-white text-charcoal hover:border-forest/50 hover:bg-stone'
                     }`}
                   >
                     {option}
@@ -308,20 +279,22 @@ export function ConsultationRequestForm({
                 );
               })}
             </div>
-            {step1Errors.interest && (
-              <p className="mt-2 text-[14px] font-medium text-rose">
-                {step1Errors.interest}
-              </p>
-            )}
+            <div aria-live="polite" className="mt-2 min-h-[20px]">
+              {step1Errors.interest && (
+                <p className="text-[14px] font-semibold text-forest">
+                  {step1Errors.interest}
+                </p>
+              )}
+            </div>
           </fieldset>
 
           {/* Timing selection */}
           <fieldset>
-            <legend className="text-[16px] font-semibold text-ink">
-              {consultationFormCopy.timingLabel}
+            <legend className="font-serif text-[20px] font-normal text-forest">
+              When suits you best?
             </legend>
             <div className="mt-3 flex flex-wrap gap-2.5">
-              {consultationFormCopy.timings.map((option) => {
+              {TIMING_OPTIONS.map((option) => {
                 const selected = timing === option;
                 return (
                   <button
@@ -330,12 +303,15 @@ export function ConsultationRequestForm({
                     aria-pressed={selected}
                     onClick={() => {
                       setTiming(option);
-                      setStep1Errors((prev) => ({ ...prev, timing: undefined }));
+                      setStep1Errors((prev) => ({
+                        ...prev,
+                        timing: undefined,
+                      }));
                     }}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border px-4 text-[15px] font-medium transition-colors duration-150 ${
+                    className={`min-h-[44px] cursor-pointer rounded-[2px] border px-4 py-2 text-[15px] transition-colors duration-150 ${
                       selected
-                        ? 'border-tide bg-seaglass text-ink'
-                        : 'border-ink/15 bg-mist text-ink hover:border-tide/60 hover:text-tide'
+                        ? 'border-forest bg-sage font-semibold text-charcoal'
+                        : 'border-linen bg-white text-charcoal hover:border-forest/50 hover:bg-stone'
                     }`}
                   >
                     {option}
@@ -343,94 +319,117 @@ export function ConsultationRequestForm({
                 );
               })}
             </div>
-            {step1Errors.timing && (
-              <p className="mt-2 text-[14px] font-medium text-rose">
-                {step1Errors.timing}
-              </p>
-            )}
+            <div aria-live="polite" className="mt-2 min-h-[20px]">
+              {step1Errors.timing && (
+                <p className="text-[14px] font-semibold text-forest">
+                  {step1Errors.timing}
+                </p>
+              )}
+            </div>
           </fieldset>
 
-          <div className="pt-2">
-            <motion.button
+          <div className="flex flex-col-reverse gap-3 border-t border-linen pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <button
               type="button"
-              whileTap={{ scale: 0.97 }}
-              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              onClick={handleContinue}
-              className="inline-flex h-[52px] w-full cursor-pointer items-center justify-center rounded-full bg-rose px-6 text-[16px] font-semibold text-pearl transition-colors duration-150 hover:bg-rose-hover"
+              onClick={onBack}
+              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 text-[15px] text-forest underline underline-offset-4 hover:text-forest-dark sm:justify-start"
             >
-              {consultationFormCopy.continueLabel}
-            </motion.button>
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back
+            </button>
+            <TapButton
+              type="button"
+              onClick={handleContinue}
+              className="btn-primary w-full sm:w-auto"
+            >
+              Continue
+            </TapButton>
           </div>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} noValidate className="mt-6 space-y-5">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="consult-first-name"
-                className="block text-[15px] font-medium text-ink"
+                className="block text-[14px] font-semibold text-forest"
               >
-                {consultationFormCopy.firstNameLabel}
+                First name
               </label>
               <input
+                ref={firstNameInputRef}
                 id="consult-first-name"
-                name="firstName"
+                name="given-name"
                 type="text"
                 autoComplete="given-name"
+                required
                 value={firstName}
                 onChange={(e) => {
                   setFirstName(e.target.value);
-                  setStep2Errors((prev) => ({ ...prev, firstName: undefined }));
+                  if (step2Errors.firstName) {
+                    setStep2Errors((prev) => ({
+                      ...prev,
+                      firstName: undefined,
+                    }));
+                  }
                 }}
-                aria-required="true"
                 aria-invalid={Boolean(step2Errors.firstName)}
                 aria-describedby={
                   step2Errors.firstName ? 'consult-first-name-error' : undefined
                 }
-                className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] text-ink"
+                className="mt-1.5 min-h-[46px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] text-charcoal"
               />
-              {step2Errors.firstName && (
-                <p
-                  id="consult-first-name-error"
-                  className="mt-1.5 text-[14px] font-medium text-rose"
-                >
-                  {step2Errors.firstName}
-                </p>
-              )}
+              <div aria-live="polite">
+                {step2Errors.firstName && (
+                  <p
+                    id="consult-first-name-error"
+                    className="mt-1 text-[13px] font-semibold text-forest"
+                  >
+                    {step2Errors.firstName}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div>
               <label
                 htmlFor="consult-last-name"
-                className="block text-[15px] font-medium text-ink"
+                className="block text-[14px] font-semibold text-forest"
               >
-                {consultationFormCopy.lastNameLabel}
+                Last name
               </label>
               <input
                 id="consult-last-name"
-                name="lastName"
+                name="family-name"
                 type="text"
                 autoComplete="family-name"
+                required
                 value={lastName}
                 onChange={(e) => {
                   setLastName(e.target.value);
-                  setStep2Errors((prev) => ({ ...prev, lastName: undefined }));
+                  if (step2Errors.lastName) {
+                    setStep2Errors((prev) => ({
+                      ...prev,
+                      lastName: undefined,
+                    }));
+                  }
                 }}
-                aria-required="true"
                 aria-invalid={Boolean(step2Errors.lastName)}
                 aria-describedby={
                   step2Errors.lastName ? 'consult-last-name-error' : undefined
                 }
-                className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] text-ink"
+                className="mt-1.5 min-h-[46px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] text-charcoal"
               />
-              {step2Errors.lastName && (
-                <p
-                  id="consult-last-name-error"
-                  className="mt-1.5 text-[14px] font-medium text-rose"
-                >
-                  {step2Errors.lastName}
-                </p>
-              )}
+              <div aria-live="polite">
+                {step2Errors.lastName && (
+                  <p
+                    id="consult-last-name-error"
+                    className="mt-1 text-[13px] font-semibold text-forest"
+                  >
+                    {step2Errors.lastName}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
@@ -438,90 +437,106 @@ export function ConsultationRequestForm({
             <div>
               <label
                 htmlFor="consult-phone"
-                className="block text-[15px] font-medium text-ink"
+                className="block text-[14px] font-semibold text-forest"
               >
-                {consultationFormCopy.phoneLabel}
+                Mobile phone
               </label>
               <input
                 id="consult-phone"
-                name="phone"
+                name="tel"
                 type="tel"
+                inputMode="tel"
                 autoComplete="tel"
+                required
+                placeholder="(718) 555-0199"
                 value={phone}
                 onChange={(e) => {
                   setPhone(e.target.value);
-                  setStep2Errors((prev) => ({ ...prev, phone: undefined }));
+                  if (step2Errors.phone) {
+                    setStep2Errors((prev) => ({ ...prev, phone: undefined }));
+                  }
                 }}
-                aria-required="true"
                 aria-invalid={Boolean(step2Errors.phone)}
                 aria-describedby={
                   step2Errors.phone ? 'consult-phone-error' : undefined
                 }
-                className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] tabular-nums text-ink"
+                className="mt-1.5 min-h-[46px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] tabular-nums text-charcoal placeholder:text-charcoal/40"
               />
-              {step2Errors.phone && (
-                <p
-                  id="consult-phone-error"
-                  className="mt-1.5 text-[14px] font-medium text-rose"
-                >
-                  {step2Errors.phone}
-                </p>
-              )}
+              <div aria-live="polite">
+                {step2Errors.phone && (
+                  <p
+                    id="consult-phone-error"
+                    className="mt-1 text-[13px] font-semibold text-forest"
+                  >
+                    {step2Errors.phone}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div>
               <label
                 htmlFor="consult-email"
-                className="block text-[15px] font-medium text-ink"
+                className="block text-[14px] font-semibold text-forest"
               >
-                {consultationFormCopy.emailLabel}
+                Email
               </label>
               <input
                 id="consult-email"
                 name="email"
                 type="email"
                 autoComplete="email"
+                required
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => {
                   setEmail(e.target.value);
-                  setStep2Errors((prev) => ({ ...prev, email: undefined }));
+                  if (step2Errors.email) {
+                    setStep2Errors((prev) => ({ ...prev, email: undefined }));
+                  }
                 }}
-                aria-required="true"
                 aria-invalid={Boolean(step2Errors.email)}
                 aria-describedby={
                   step2Errors.email ? 'consult-email-error' : undefined
                 }
-                className="mt-1.5 h-[48px] w-full rounded-[16px] border border-ink/15 bg-mist px-4 text-[16px] text-ink"
+                className="mt-1.5 min-h-[46px] w-full rounded-[2px] border border-forest/35 bg-white px-3.5 py-2 text-[16px] text-charcoal placeholder:text-charcoal/40"
               />
-              {step2Errors.email && (
-                <p
-                  id="consult-email-error"
-                  className="mt-1.5 text-[14px] font-medium text-rose"
-                >
-                  {step2Errors.email}
-                </p>
-              )}
+              <div aria-live="polite">
+                {step2Errors.email && (
+                  <p
+                    id="consult-email-error"
+                    className="mt-1 text-[13px] font-semibold text-forest"
+                  >
+                    {step2Errors.email}
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Best way to reach you */}
           <fieldset>
-            <legend className="text-[15px] font-medium text-ink">
-              {consultationFormCopy.contactMethodLabel}
+            <legend className="block text-[14px] font-semibold text-forest">
+              Best way to reach you
             </legend>
             <div className="mt-2 flex flex-wrap gap-2.5">
-              {consultationFormCopy.contactMethods.map((method) => {
+              {CONTACT_METHODS.map((method) => {
                 const selected = contactMethod === method;
                 return (
                   <button
                     key={method}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => setContactMethod(method)}
-                    className={`inline-flex min-h-[44px] cursor-pointer items-center justify-center rounded-full border px-5 text-[15px] font-medium transition-colors duration-150 ${
+                    onClick={() => {
+                      setContactMethod(method);
+                      setStep2Errors((prev) => ({
+                        ...prev,
+                        contactMethod: undefined,
+                      }));
+                    }}
+                    className={`min-h-[44px] min-w-[84px] cursor-pointer rounded-[2px] border px-4 py-2 text-[15px] transition-colors duration-150 ${
                       selected
-                        ? 'border-tide bg-seaglass text-ink'
-                        : 'border-ink/15 bg-mist text-ink hover:border-tide/60 hover:text-tide'
+                        ? 'border-forest bg-sage font-semibold text-charcoal'
+                        : 'border-linen bg-white text-charcoal hover:border-forest/50 hover:bg-stone'
                     }`}
                   >
                     {method}
@@ -529,42 +544,63 @@ export function ConsultationRequestForm({
                 );
               })}
             </div>
+            <div aria-live="polite">
+              {step2Errors.contactMethod && (
+                <p className="mt-1 text-[13px] font-semibold text-forest">
+                  {step2Errors.contactMethod}
+                </p>
+              )}
+            </div>
           </fieldset>
 
-          {/* Privacy note (no free-text medical field) */}
-          <p className="rounded-[16px] border border-ink/10 bg-mist px-4 py-3 text-[14px] leading-[1.55] text-ink/80">
-            {consultationFormCopy.privacyNote}
+          <p className="rounded-[2px] border border-linen bg-stone/70 px-3.5 py-2.5 text-[14px] leading-relaxed text-charcoal/90">
+            Please don&apos;t include medical details here. We&apos;ll discuss
+            your health privately at your consultation.
           </p>
 
-          {/* Optional unchecked marketing consent */}
-          <label className="flex min-h-[44px] cursor-pointer items-start gap-3 pt-1">
+          <label className="flex min-h-[44px] cursor-pointer items-start gap-3 pt-1 text-[14px] leading-relaxed text-charcoal">
             <input
               type="checkbox"
-              checked={marketingConsent}
-              onChange={(e) => setMarketingConsent(e.target.checked)}
-              className="mt-1 h-5 w-5 shrink-0 accent-tide"
+              checked={emailConsent}
+              onChange={(e) => setEmailConsent(e.target.checked)}
+              className="mt-1 h-4 w-4 shrink-0 accent-forest"
             />
-            <span className="text-[15px] leading-snug text-ink/85">
-              {consultationFormCopy.consentLabel}
-            </span>
+            <span>Send me occasional offers and news by email.</span>
           </label>
 
-          <div className="space-y-2.5 pt-1">
-            <motion.button
+          <div className="space-y-3 border-t border-linen pt-5">
+            <TapButton
               type="submit"
               disabled={isSubmitting}
-              aria-busy={isSubmitting}
-              whileTap={isSubmitting ? undefined : { scale: 0.97 }}
-              transition={{ duration: 0.14, ease: [0.22, 1, 0.36, 1] }}
-              className="inline-flex h-[52px] w-full cursor-pointer items-center justify-center rounded-full bg-rose px-6 text-[16px] font-semibold text-pearl transition-[background-color,opacity] duration-150 hover:bg-rose-hover disabled:cursor-not-allowed disabled:opacity-70"
+              className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-70"
             >
-              {isSubmitting
-                ? consultationFormCopy.submittingLabel
-                : consultationFormCopy.submitLabel}
-            </motion.button>
-            <p className="text-center text-[14px] text-ink/75">
-              {consultationFormCopy.reassurance}
+              {isSubmitting ? (
+                <>
+                  <Loader2
+                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                  Sending request…
+                </>
+              ) : (
+                'Request my free consultation'
+              )}
+            </TapButton>
+            <p className="text-center text-[13px] text-charcoal/75">
+              Takes 30 seconds. We&apos;ll contact you during office hours to
+              confirm a time.
             </p>
+            <div className="flex justify-start">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                disabled={isSubmitting}
+                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 text-[14px] text-forest underline underline-offset-4 hover:text-forest-dark disabled:opacity-50"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back to step 1
+              </button>
+            </div>
           </div>
         </form>
       )}

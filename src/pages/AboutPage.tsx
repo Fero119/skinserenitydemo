@@ -1,158 +1,197 @@
-import { aboutCopy, provider, seo, siteMedia } from '../content/site';
-import { useDocumentMeta } from '../hooks/useDocumentMeta';
+import {
+  business,
+  homeCopy,
+  navigation,
+  provider,
+  seo,
+} from '../content/site';
 import { ClinicPhotoPlaceholder } from '../components/ClinicPhotoPlaceholder';
-import { EditorialReveal } from '../components/EditorialReveal';
-import { FinalCtaBand } from '../components/FinalCtaBand';
-import { IllustrativeBadge } from '../components/IllustrativeBadge';
+import { IllustrativeImage } from '../components/IllustrativeImage';
+import {
+  CenteredSectionRule,
+  TapButton,
+} from '../components/MotionPrimitives';
+import { TrackedLink } from '../components/TrackedLink';
+import { useBooking } from '../context/BookingContext';
+import { useDocumentMeta } from '../hooks/useDocumentMeta';
+
+const APPROACH_POINTS = [
+  {
+    title: 'Evaluation first',
+    body: 'We assess your goals and health before recommending anything.',
+  },
+  {
+    title: 'Honest recommendations',
+    body: "If a treatment isn't right for you, we'll say so.",
+  },
+  {
+    title: 'Aesthetics and wellness together',
+    body: 'Care for how you look and how you feel, in one place.',
+  },
+] as const;
 
 export function AboutPage() {
-  useDocumentMeta({
-    title: seo.routes.about.title,
-    description: seo.routes.about.description,
-  });
+  useDocumentMeta(seo.about.title, seo.about.description);
+  const { openBookingChooser } = useBooking();
 
   return (
     <div>
-      {/* Intro — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      {/* Header band */}
+      <section className="border-b border-linen bg-stone py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
-            <h1
-              tabIndex={-1}
-              className="font-serif text-[clamp(2.5rem,4.5vw,3.75rem)] font-medium leading-[1.1] tracking-[-0.02em] text-ink"
-            >
-              {aboutCopy.heading}
+            <h1 tabIndex={-1} className="font-serif font-normal text-forest">
+              About Skin Serenity
             </h1>
-            <p className="mt-6 max-w-[62ch] text-[18px] leading-[1.6] text-ink/85 md:text-[20px]">
-              {aboutCopy.intro}
+            <p className="prose-measure mt-6 text-[18px] leading-[1.7] text-charcoal">
+              Skin Serenity is a medical spa in Bay Ridge, Brooklyn that brings
+              aesthetic treatments and integrative wellness care under one roof,
+              with a physician at the centre of every plan.
             </p>
           </div>
         </div>
       </section>
 
-      {/* Provider section — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <EditorialReveal>
-            <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
-              {/* Restyled clinic portrait placeholder */}
-              <div className="lg:col-span-5">
-                <ClinicPhotoPlaceholder
-                  label={aboutCopy.providerPortraitPlaceholder}
-                  aspectClass="aspect-[4/5]"
-                  radiusClass="rounded-[28px]"
-                />
-              </div>
+      {/* Provider band */}
+      <section className="border-b border-linen bg-white py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
+            {/* Portrait placeholder */}
+            <div className="lg:col-span-5">
+              <ClinicPhotoPlaceholder
+                ariaLabel={homeCopy.provider.portraitPlaceholder}
+                subtitle={homeCopy.provider.portraitPlaceholder}
+                className="aspect-[4/5]"
+              />
+            </div>
 
-              {/* Bio, credentials, focus areas */}
-              <div className="lg:col-span-7">
-                <h2 className="font-serif text-[32px] font-medium leading-[1.18] tracking-[-0.01em] text-ink sm:text-[35px]">
-                  {provider.name}
-                </h2>
-                <p className="mt-2 text-[16px] font-medium text-tide">
+            {/* Provider bio & credentials */}
+            <div className="space-y-6 lg:col-span-7">
+              <div>
+                <p className="font-serif text-[14px] tracking-[0.06em] uppercase text-forest">
                   {provider.title}
                 </p>
+                <h2 className="mt-2 font-serif font-normal text-forest">
+                  {provider.name}
+                </h2>
+              </div>
 
-                <p className="mt-5 max-w-[62ch] text-[17px] leading-[1.6] text-ink/85 md:text-[18px]">
-                  {aboutCopy.providerBio}
+              <p className="prose-measure text-[17px] leading-[1.7] text-charcoal">
+                Dr. Suponya trained in internal medicine at New York Methodist
+                Hospital and holds an MD and a PhD in Immunology. She has
+                practised internal medicine for more than 20 years and brings
+                that training to aesthetic and functional medicine.
+              </p>
+
+              <div className="border-t border-linen pt-6">
+                <h3 className="font-serif text-[20px] font-normal text-forest">
+                  Credentials
+                </h3>
+                <ul className="mt-3 space-y-2.5 text-[16px] leading-[1.65] text-charcoal">
+                  {provider.credentials.map((credential) => (
+                    <li key={credential} className="flex items-start gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-forest"
+                      />
+                      <span>{credential}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="border-t border-linen pt-6">
+                <h3 className="font-serif text-[20px] font-normal text-forest">
+                  Clinical focus
+                </h3>
+                <p className="mt-2 text-[16px] leading-[1.7] text-charcoal">
+                  {provider.focus}
                 </p>
-
-                <div className="mt-8 border-t border-ink/10 pt-6">
-                  <h3 className="font-serif text-[22px] font-medium text-ink">
-                    {aboutCopy.credentialsLabel}
-                  </h3>
-                  <ul className="mt-4 space-y-3">
-                    {provider.credentials.map((credential) => (
-                      <li
-                        key={credential}
-                        className="flex items-start gap-3 text-[16px] leading-[1.55] text-ink/85 md:text-[17px]"
-                      >
-                        <span
-                          aria-hidden="true"
-                          className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-tide"
-                        />
-                        <span>{credential}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="mt-6 border-t border-ink/10 pt-6">
-                  <h3 className="font-serif text-[22px] font-medium text-ink">
-                    {aboutCopy.focusLabel}
-                  </h3>
-                  <p className="mt-2 max-w-[62ch] text-[16px] leading-[1.6] text-ink/85 md:text-[17px]">
-                    {provider.focus}
-                  </p>
-                </div>
               </div>
             </div>
-          </EditorialReveal>
+          </div>
         </div>
       </section>
 
-      {/* Full-width reception image (max 1280px, 28px radius) above "Our approach" — mist */}
-      <section className="bg-mist py-16 md:py-24">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
-          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[28px] border border-ink/10 bg-pearl">
-            <img
-              src={siteMedia.aboutReception.src}
-              alt={siteMedia.aboutReception.alt}
-              width={siteMedia.aboutReception.width}
-              height={siteMedia.aboutReception.height}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-            />
-            <IllustrativeBadge />
-          </div>
-        </div>
+      {/* Our approach band (three unnumbered points) */}
+      <section className="border-b border-linen bg-stone py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <h2 className="font-serif font-normal text-forest">Our approach</h2>
 
-        <div className="mx-auto mt-14 max-w-6xl px-4 sm:px-6 md:mt-20 lg:px-8">
-          <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-            {aboutCopy.approachHeading}
-          </h2>
-
-          <ul className="mt-8 grid items-stretch gap-6 md:grid-cols-3">
-            {aboutCopy.approachPoints.map((point) => (
-              <li
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
+            {APPROACH_POINTS.map((point) => (
+              <div
                 key={point.title}
-                className="flex h-full flex-col rounded-[16px] border border-ink/10 bg-pearl p-6"
+                className="card-interactive rounded-[2px] border border-linen bg-white p-6 sm:p-8"
               >
-                <h3 className="font-serif text-[22px] font-medium text-ink">
+                <h3 className="font-serif text-[24px] font-normal leading-snug text-forest">
                   {point.title}
                 </h3>
-                <p className="mt-3 max-w-[62ch] text-[16px] leading-[1.6] text-ink/80 md:text-[17px]">
-                  {point.description}
+                <p className="mt-3 text-[16px] leading-[1.7] text-charcoal">
+                  {point.body}
                 </p>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      {/* Clinic interior photo demo placeholders — pearl */}
-      <section className="bg-pearl py-16 md:py-24">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-          <h2 className="font-serif text-[28px] font-medium leading-[1.2] tracking-[-0.01em] text-ink sm:text-[35px]">
-            {aboutCopy.galleryHeading}
-          </h2>
-
-          <div className="mt-8 grid items-stretch gap-6 md:grid-cols-3">
-            {aboutCopy.galleryPlaceholders.map((placeholder) => (
-              <ClinicPhotoPlaceholder
-                key={placeholder}
-                label={placeholder}
-                aspectClass="aspect-[3/2]"
-                radiusClass="rounded-[16px]"
-              />
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      <FinalCtaBand />
+      {/* Full-width reception image & clinic interior placeholders band */}
+      <section className="border-b border-linen bg-white py-16 md:py-24">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <IllustrativeImage
+            src="/images/about-reception.webp"
+            alt="Reception area with an oak desk and sage feature wall"
+            width={1600}
+            height={900}
+            className="aspect-[16/9] w-full border border-linen"
+          />
+
+          {/* 3-image row */}
+          <div className="mt-12">
+            <h2 className="font-serif text-[28px] font-normal text-forest md:text-[32px]">
+              Clinic interior photos (demo placeholder)
+            </h2>
+            <div className="mt-6 grid gap-6 md:grid-cols-3">
+              {[1, 2, 3].map((slot) => (
+                <ClinicPhotoPlaceholder
+                  key={slot}
+                  ariaLabel={`Clinic interior photo ${slot} (demo placeholder)`}
+                  subtitle={`Clinic interior photo ${slot} (demo placeholder)`}
+                  className="aspect-[4/3]"
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA band */}
+      <section className="dark-surface bg-forest py-20 text-stone lg:py-24">
+        <div className="mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6 lg:px-8">
+          <h2 className="text-stone">{homeCopy.finalCta.heading}</h2>
+          <CenteredSectionRule tone="sage" />
+          <div className="mt-8 flex flex-col items-center gap-4">
+            <TapButton
+              type="button"
+              onClick={(e) =>
+                openBookingChooser({ returnFocusEl: e.currentTarget })
+              }
+              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-[2px] bg-sage px-[28px] font-serif text-[15px] font-normal tracking-[0.06em] uppercase text-charcoal transition-colors duration-200 hover:bg-stone hover:text-charcoal"
+            >
+              {navigation.ctaLabel}
+            </TapButton>
+            <TrackedLink
+              href={business.phones.guestRelationsHref}
+              location="about_final_cta"
+              line="guest_relations"
+              className="inline-flex min-h-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-stone underline decoration-stone/70 underline-offset-4 transition-colors duration-150 hover:text-white"
+            >
+              Call {business.phones.guestRelations}
+            </TrackedLink>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }
