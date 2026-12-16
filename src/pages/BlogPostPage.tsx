@@ -42,13 +42,13 @@ export function BlogPostPage() {
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
-        className="border-b border-linen bg-stone px-4 py-3.5 sm:px-6 lg:px-8"
+        className="border-b border-linen bg-stone px-4 py-1 sm:px-6 lg:px-8"
       >
-        <ol className="mx-auto flex max-w-4xl flex-wrap items-center gap-2 text-[14px] text-forest">
+        <ol className="mx-auto flex max-w-4xl flex-wrap items-center gap-1.5 text-[14px] text-forest">
           <li>
             <Link
               to="/"
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               Home
             </Link>
@@ -57,7 +57,7 @@ export function BlogPostPage() {
           <li>
             <Link
               to="/blog"
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               Skin and wellness journal
             </Link>
@@ -83,8 +83,8 @@ export function BlogPostPage() {
             </h1>
 
             <p className="mt-5 border-y border-linen py-4 text-[14px] leading-relaxed text-charcoal/85">
-              By <span className="font-semibold text-forest">{post.author}</span>{' '}
-              · Reviewed by{' '}
+              By <span className="font-semibold text-forest">{post.author}</span>
+              . Reviewed by{' '}
               <span className="font-semibold text-forest">{post.reviewer}</span>
             </p>
 

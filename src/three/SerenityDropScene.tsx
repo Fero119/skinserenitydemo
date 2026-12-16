@@ -1,19 +1,81 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
+  type ReactNode,
   type RefObject,
 } from 'react';
-import * as THREE from 'three';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
-  Environment,
-  Lightformer,
-  MeshTransmissionMaterial,
-  Torus,
-} from '@react-three/drei';
+  ACESFilmicToneMapping,
+  CanvasTexture,
+  Color,
+  CubeCamera,
+  DirectionalLight,
+  Group,
+  HalfFloatType,
+  HemisphereLight,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  PMREMGenerator,
+  Scene,
+  setConsoleFunction,
+  ShaderMaterial,
+  SphereGeometry,
+  SRGBColorSpace,
+  TorusGeometry,
+  WebGLCubeRenderTarget,
+  type Material,
+  type Texture,
+  type WebGLRenderTarget,
+} from 'three';
+import {
+  createPortal,
+  createRoot,
+  extend,
+  useFrame,
+  useThree,
+  type ReconcilerRoot,
+} from '@react-three/fiber';
+import { MeshTransmissionMaterial } from '@react-three/drei/core/MeshTransmissionMaterial';
+import { Lightformer } from '@react-three/drei/core/Lightformer';
 import { useScroll, useSpring } from 'motion/react';
 import { createTeardropGeometry } from './dropGeometry';
+
+extend({
+  Color,
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  TorusGeometry,
+});
+
+// @react-three/fiber v9 internally instantiates THREE.Clock; suppress only that
+// upstream deprecation notice while forwarding all other Three.js messages intact.
+setConsoleFunction((type, message, ...params) => {
+  if (
+    type === 'warn' &&
+    typeof message === 'string' &&
+    message.startsWith('THREE.Clock:')
+  ) {
+    return;
+  }
+  const fn =
+    type === 'error'
+      ? console.error
+      : type === 'warn'
+        ? console.warn
+        : console.log;
+  fn(message, ...params);
+});
 
 export type CategoryCardId =
   | 'cat-injectables'
@@ -103,11 +165,11 @@ const CAMERA_Z = 10;
 const DROP_NATIVE_WIDTH = 0.96;
 const DROP_NATIVE_HEIGHT = 1.25;
 const SPRING_CONFIG = { stiffness: 80, damping: 20 };
-const MAX_TILT_RAD = THREE.MathUtils.degToRad(4);
+const MAX_TILT_RAD = MathUtils.degToRad(4);
 
-const TRANSMISSION_BG = new THREE.Color('#EAEAE4');
-const FINAL_CTA_SCREEN_COLOR = new THREE.Color('#47574C');
-const FINAL_CTA_FBO_COLOR = new THREE.Color('#EAEAE4');
+const TRANSMISSION_BG = new Color('#EAEAE4');
+const FINAL_CTA_SCREEN_COLOR = new Color('#47574C');
+const FINAL_CTA_FBO_COLOR = new Color('#EAEAE4');
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -129,7 +191,7 @@ function getViewportWorldSize(vw: number, vh: number): {
 } {
   const safeW = Math.max(1, vw);
   const safeH = Math.max(1, vh);
-  const vFov = THREE.MathUtils.degToRad(CAMERA_FOV);
+  const vFov = MathUtils.degToRad(CAMERA_FOV);
   const visibleHeight = 2 * Math.tan(vFov / 2) * CAMERA_Z;
   const visibleWidth = visibleHeight * (safeW / safeH);
   const pxPerUnit = safeH / visibleHeight;
@@ -146,7 +208,7 @@ function screenToWorldAtZ(
   const safeW = Math.max(1, vw);
   const safeH = Math.max(1, vh);
   const dist = CAMERA_Z - z;
-  const vFov = THREE.MathUtils.degToRad(CAMERA_FOV);
+  const vFov = MathUtils.degToRad(CAMERA_FOV);
   const visibleHeight = 2 * Math.tan(vFov / 2) * dist;
   const visibleWidth = visibleHeight * (safeW / safeH);
   const ndcX = (clientX / safeW) * 2 - 1;
@@ -168,7 +230,7 @@ function clampScaleToBox(
   return Math.max(0.28, Math.min(desiredScale, maxW, maxH));
 }
 
-function createStoneGradientTexture(): THREE.CanvasTexture {
+function createStoneGradientTexture(): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 512;
@@ -181,13 +243,13 @@ function createStoneGradientTexture(): THREE.CanvasTexture {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 64, 512);
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 
-function createCausticTexture(): THREE.CanvasTexture {
+function createCausticTexture(): CanvasTexture {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -229,17 +291,64 @@ function createCausticTexture(): THREE.CanvasTexture {
     ctx.arc(size * 0.46, size * 0.48, size * 0.28, 0, Math.PI * 2);
     ctx.fill();
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
 }
 
 function ProceduralStudioEnvironment() {
-  return (
-    <Environment resolution={256} frames={1} environmentIntensity={1.25}>
-      {/* Luminous pale stone-sage environment base so grazing Fresnel edges stay bright glass, never dark */}
-      <color attach="background" args={['#E7ECE8']} />
+  const { gl, scene, invalidate } = useThree();
+  const capturedRef = useRef(false);
+  const envRtRef = useRef<WebGLRenderTarget | null>(null);
+  const prevEnvRef = useRef<Texture | null>(null);
+  const prevIntensityRef = useRef<number>(1);
+
+  const virtualScene = useMemo(() => {
+    const s = new Scene();
+    // Luminous pale stone-sage environment base so grazing Fresnel edges stay bright glass
+    s.background = new Color('#E7ECE8');
+    return s;
+  }, []);
+
+  useFrame(() => {
+    if (capturedRef.current) return;
+    capturedRef.current = true;
+
+    const cubeRT = new WebGLCubeRenderTarget(256, {
+      type: HalfFloatType,
+    });
+    const cubeCamera = new CubeCamera(0.1, 100, cubeRT);
+    const pmrem = new PMREMGenerator(gl);
+
+    cubeCamera.update(gl, virtualScene);
+    const envRT = pmrem.fromCubemap(cubeRT.texture);
+
+    prevEnvRef.current = scene.environment;
+    prevIntensityRef.current = scene.environmentIntensity;
+    envRtRef.current = envRT;
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 1.25;
+
+    cubeRT.dispose();
+    pmrem.dispose();
+    invalidate();
+  });
+
+  useEffect(() => {
+    return () => {
+      if (envRtRef.current) {
+        scene.environment = prevEnvRef.current;
+        scene.environmentIntensity = prevIntensityRef.current;
+        envRtRef.current.dispose();
+        envRtRef.current = null;
+      }
+      capturedRef.current = false;
+    };
+  }, [scene]);
+
+  return createPortal(
+    <>
       {/* Large warm-white overhead softbox (#FFF7EC, intensity 2) */}
       <Lightformer
         form="rect"
@@ -267,14 +376,15 @@ function ProceduralStudioEnvironment() {
         rotation={[0, -Math.PI / 3.2, 0]}
         scale={[1.15, 10, 1]}
       />
-    </Environment>
+    </>,
+    virtualScene
   );
 }
 
 interface DropMaterialProps {
   color: string;
   attenuationColor: string;
-  materialRef?: (mat: THREE.Material | null) => void;
+  materialRef?: (mat: Material | null) => void;
 }
 
 function DropMaterial({
@@ -284,7 +394,7 @@ function DropMaterial({
 }: DropMaterialProps) {
   return (
     <MeshTransmissionMaterial
-      ref={(mat) => materialRef?.(mat as unknown as THREE.Material | null)}
+      ref={(mat) => materialRef?.(mat as unknown as Material | null)}
       background={TRANSMISSION_BG}
       color={color}
       attenuationColor={attenuationColor}
@@ -366,6 +476,7 @@ interface SceneContentProps {
   hoveredCategoryIdRef: RefObject<CategoryCardId | null>;
   isMobile: boolean;
   isSoftwareGl: boolean;
+  isPaused: boolean;
   onFinalRippleTrigger: (active: boolean) => void;
   onReady?: () => void;
   invalidateRef: RefObject<(() => void) | null>;
@@ -377,11 +488,14 @@ function SerenityDropContent({
   hoveredCategoryIdRef,
   isMobile,
   isSoftwareGl,
+  isPaused,
   onFinalRippleTrigger,
   onReady,
   invalidateRef,
 }: SceneContentProps) {
   const { invalidate } = useThree();
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
 
   // Bind invalidate to parent scroll listeners
   useEffect(() => {
@@ -398,7 +512,7 @@ function SerenityDropContent({
   // Procedural geometries & textures
   const dropGeometry = useMemo(() => createTeardropGeometry(0.48), []);
   const specularHighlightGeometry = useMemo(
-    () => new THREE.SphereGeometry(0.085, 24, 24),
+    () => new SphereGeometry(0.085, 24, 24),
     []
   );
   const stoneGradientTexture = useMemo(() => createStoneGradientTexture(), []);
@@ -406,9 +520,9 @@ function SerenityDropContent({
 
   const rippleMaterial = useMemo(
     () =>
-      new THREE.ShaderMaterial({
+      new ShaderMaterial({
         uniforms: {
-          uColor: { value: new THREE.Color('#A4B7AB') },
+          uColor: { value: new Color('#A4B7AB') },
           uR0: { value: 0 },
           uR1: { value: 0 },
           uR2: { value: 0 },
@@ -428,7 +542,7 @@ function SerenityDropContent({
 
   const finalCtaBackdropMaterial = useMemo(
     () =>
-      new THREE.ShaderMaterial({
+      new ShaderMaterial({
         uniforms: {
           uColor: { value: FINAL_CTA_SCREEN_COLOR.clone() },
         },
@@ -459,35 +573,35 @@ function SerenityDropContent({
   ]);
 
   // 3D object refs
-  const mainGroupRef = useRef<THREE.Group | null>(null);
-  const mainMatRef = useRef<THREE.Material | null>(null);
-  const mainHighlightMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
-  const causticMeshRef = useRef<THREE.Mesh | null>(null);
-  const causticMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const mainGroupRef = useRef<Group | null>(null);
+  const mainMatRef = useRef<Material | null>(null);
+  const mainHighlightMatRef = useRef<MeshBasicMaterial | null>(null);
+  const causticMeshRef = useRef<Mesh | null>(null);
+  const causticMatRef = useRef<MeshBasicMaterial | null>(null);
 
-  const smallGroupRefs = useRef<Array<THREE.Group | null>>([null, null, null]);
-  const smallMatRefs = useRef<Array<THREE.Material | null>>([null, null, null]);
-  const smallHighlightMatRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([
+  const smallGroupRefs = useRef<Array<Group | null>>([null, null, null]);
+  const smallMatRefs = useRef<Array<Material | null>>([null, null, null]);
+  const smallHighlightMatRefs = useRef<Array<MeshBasicMaterial | null>>([
     null,
     null,
     null,
   ]);
-  const smallCausticRefs = useRef<Array<THREE.Mesh | null>>([null, null, null]);
-  const smallCausticMatRefs = useRef<Array<THREE.MeshBasicMaterial | null>>([
+  const smallCausticRefs = useRef<Array<Mesh | null>>([null, null, null]);
+  const smallCausticMatRefs = useRef<Array<MeshBasicMaterial | null>>([
     null,
     null,
     null,
   ]);
 
-  const providerRingRef = useRef<THREE.Mesh | null>(null);
-  const ripplePlaneRef = useRef<THREE.Mesh | null>(null);
+  const providerRingRef = useRef<Mesh | null>(null);
+  const ripplePlaneRef = useRef<Mesh | null>(null);
 
   // Section-matched backdrop plane refs (exact hex colors, zero tone-mapping shift)
-  const explorerBgRef = useRef<THREE.Mesh | null>(null);
-  const categoriesBgRef = useRef<THREE.Mesh | null>(null);
-  const providerBgRef = useRef<THREE.Mesh | null>(null);
-  const vipBgRef = useRef<THREE.Mesh | null>(null);
-  const finalCtaBgRef = useRef<THREE.Mesh | null>(null);
+  const explorerBgRef = useRef<Mesh | null>(null);
+  const categoriesBgRef = useRef<Mesh | null>(null);
+  const providerBgRef = useRef<Mesh | null>(null);
+  const vipBgRef = useRef<Mesh | null>(null);
+  const finalCtaBgRef = useRef<Mesh | null>(null);
 
   // Animation state refs (zero allocations in useFrame)
   const mountTimeRef = useRef<number>(performance.now());
@@ -522,20 +636,24 @@ function SerenityDropContent({
     const handlePointerMove = (event: PointerEvent) => {
       const nx = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
       const ny = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      pointerTargetRef.current.x = THREE.MathUtils.clamp(nx, -1, 1);
-      pointerTargetRef.current.y = THREE.MathUtils.clamp(ny, -1, 1);
-      invalidate();
+      pointerTargetRef.current.x = MathUtils.clamp(nx, -1, 1);
+      pointerTargetRef.current.y = MathUtils.clamp(ny, -1, 1);
+      if (!isPausedRef.current) {
+        invalidate();
+      }
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     return () => window.removeEventListener('pointermove', handlePointerMove);
   }, [isMobile, invalidate]);
 
-  // Force recompute & redraw on resize / scroll
+  // Force recompute & redraw on resize / scroll while active
   useEffect(() => {
     const handleViewportChange = () => {
       layoutVersionRef.current += 1;
-      invalidate();
+      if (!isPausedRef.current) {
+        invalidate();
+      }
     };
     window.addEventListener('resize', handleViewportChange, { passive: true });
     window.addEventListener('scroll', handleViewportChange, { passive: true });
@@ -545,22 +663,24 @@ function SerenityDropContent({
     };
   }, [invalidate]);
 
-  // Demand-mode animation loop
+  // Demand-mode animation loop — completely paused (zero timers/RAFs) when tab is hidden or story sections are off screen
   useEffect(() => {
+    if (isPaused) {
+      return;
+    }
+
     let rafId = 0;
     let timeoutId = 0;
     let alive = true;
 
     const schedule = () => {
-      if (!alive) return;
-      if (document.hidden) {
-        timeoutId = window.setTimeout(schedule, 250);
-        return;
-      }
+      if (!alive || isPausedRef.current) return;
       invalidate();
       if (isSoftwareGl) {
         timeoutId = window.setTimeout(() => {
-          rafId = requestAnimationFrame(schedule);
+          if (alive && !isPausedRef.current) {
+            rafId = requestAnimationFrame(schedule);
+          }
         }, 70);
       } else {
         rafId = requestAnimationFrame(schedule);
@@ -573,11 +693,11 @@ function SerenityDropContent({
       cancelAnimationFrame(rafId);
       window.clearTimeout(timeoutId);
     };
-  }, [invalidate, isSoftwareGl]);
+  }, [invalidate, isSoftwareGl, isPaused]);
 
   // Helper to position a backdrop plane at z = -8 matching a section's live DOM rect
   const syncSectionBackdrop = (
-    mesh: THREE.Mesh | null,
+    mesh: Mesh | null,
     el: HTMLElement | null,
     vw: number,
     vh: number
@@ -633,12 +753,12 @@ function SerenityDropContent({
         if (stage) {
           const r = stage.getBoundingClientRect();
           const cx = r.left + r.width * 0.5;
-          const cy = r.top + r.height * 0.5;
+          const cy = r.top + r.height * 0.44;
           const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
           return {
             x: wx,
             y: wy,
-            scale: clampScaleToBox(0.84, r.width, r.height, pxPerUnit, 22),
+            scale: clampScaleToBox(0.76, r.width, r.height, pxPerUnit, 26),
             boxW: r.width,
             boxH: r.height,
             screenY: cy,
@@ -670,7 +790,7 @@ function SerenityDropContent({
         const h1CenterY = h1Rect.top + h1Rect.height * 0.5;
         const minCy = heroRect.top + halfDropPx + 24;
         const maxCy = heroRect.bottom - halfDropPx - 28;
-        const cy = THREE.MathUtils.clamp(
+        const cy = MathUtils.clamp(
           h1CenterY,
           Math.min(minCy, maxCy),
           Math.max(minCy, maxCy)
@@ -755,7 +875,7 @@ function SerenityDropContent({
         // Fallback: keep small (scale 0.6) in the outer left gutter
         const gutterW = Math.max(80, copyRect.left - 16);
         const cx = Math.max(46, gutterW * 0.5);
-        const cy = THREE.MathUtils.clamp(
+        const cy = MathUtils.clamp(
           copyRect.bottom + 40,
           secRect.top + 80,
           secRect.bottom - 80
@@ -876,12 +996,12 @@ function SerenityDropContent({
         if (stage) {
           const r = stage.getBoundingClientRect();
           const cx = r.left + r.width * 0.5;
-          const cy = r.top + r.height * 0.5;
+          const cy = r.top + r.height * 0.46;
           const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
           return {
             x: wx,
             y: wy,
-            scale: clampScaleToBox(0.55, r.width, r.height, pxPerUnit, 16),
+            scale: clampScaleToBox(0.52, r.width, r.height, pxPerUnit, 18),
             boxW: r.width,
             boxH: r.height,
             screenY: cy,
@@ -1237,19 +1357,19 @@ function SerenityDropContent({
       smoothedMainYRef.current = targetMainY;
       smoothedMainScaleRef.current = targetMainScale;
     } else {
-      smoothedMainXRef.current = THREE.MathUtils.damp(
+      smoothedMainXRef.current = MathUtils.damp(
         smoothedMainXRef.current,
         targetMainX,
         24,
         dt
       );
-      smoothedMainYRef.current = THREE.MathUtils.damp(
+      smoothedMainYRef.current = MathUtils.damp(
         smoothedMainYRef.current,
         targetMainY,
         26,
         dt
       );
-      smoothedMainScaleRef.current = THREE.MathUtils.damp(
+      smoothedMainScaleRef.current = MathUtils.damp(
         smoothedMainScaleRef.current,
         targetMainScale,
         22,
@@ -1321,7 +1441,7 @@ function SerenityDropContent({
       if (!group) return;
 
       const isHovered = !isMobile && hoveredId === catId && effectiveSplit > 0.5;
-      hoverLiftRef.current[index] = THREE.MathUtils.damp(
+      hoverLiftRef.current[index] = MathUtils.damp(
         hoverLiftRef.current[index],
         isHovered ? 0.14 : 0,
         10,
@@ -1612,17 +1732,14 @@ function SerenityDropContent({
       ))}
 
       {/* Provider thin forest ring */}
-      <Torus
-        ref={providerRingRef}
-        args={[0.92, 0.012, 24, 96]}
-        visible={false}
-      >
+      <mesh ref={providerRingRef} visible={false}>
+        <torusGeometry args={[0.92, 0.012, 24, 96]} />
         <meshStandardMaterial
           color="#47574C"
           roughness={0.35}
           metalness={0.1}
         />
-      </Torus>
+      </mesh>
 
       {/* Final CTA 3 crisp 2px sage ripple rings (opacity 0.8 -> 0) */}
       <mesh
@@ -1637,6 +1754,87 @@ function SerenityDropContent({
   );
 }
 
+interface TreeShakenCanvasProps {
+  frameloop: 'always' | 'demand' | 'never';
+  dpr: [number, number] | number;
+  children: ReactNode;
+}
+
+function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rootRef = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
+  const [size, setSize] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800,
+    top: 0,
+    left: 0,
+  }));
+
+  useEffect(() => {
+    const handleResize = () => {
+      setSize({
+        width: window.innerWidth,
+        height: window.innerHeight,
+        top: 0,
+        left: 0,
+      });
+    };
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || size.width <= 0 || size.height <= 0) return;
+
+    if (!rootRef.current) {
+      rootRef.current = createRoot(canvas);
+    }
+
+    let cancelled = false;
+    const currentRoot = rootRef.current;
+
+    void currentRoot
+      .configure({
+        frameloop,
+        dpr,
+        size,
+        camera: {
+          fov: CAMERA_FOV,
+          position: [0, 0, CAMERA_Z],
+          near: 0.1,
+          far: 50,
+        },
+        gl: {
+          alpha: false,
+          antialias: true,
+          powerPreference: 'high-performance',
+          toneMapping: ACESFilmicToneMapping,
+          toneMappingExposure: 1.08,
+        },
+      })
+      .then(() => {
+        if (!cancelled && rootRef.current === currentRoot) {
+          currentRoot.render(children);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [frameloop, dpr, size, children]);
+
+  useEffect(() => {
+    return () => {
+      const current = rootRef.current;
+      rootRef.current = null;
+      current?.unmount();
+    };
+  }, []);
+
+  return <canvas ref={canvasRef} className="block h-full w-full" />;
+}
+
 export default function SerenityDropScene({
   sectionRefs,
   hoveredCategoryId,
@@ -1648,6 +1846,64 @@ export default function SerenityDropScene({
   const invalidateRef = useRef<(() => void) | null>(null);
   const hoveredCategoryIdRef = useRef<CategoryCardId | null>(hoveredCategoryId);
   hoveredCategoryIdRef.current = hoveredCategoryId;
+
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? document.hidden : false
+  );
+  const [anyStoryInView, setAnyStoryInView] = useState<boolean>(true);
+  const isPaused = isTabHidden || !anyStoryInView;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+
+  // Pause when tab is hidden
+  useEffect(() => {
+    const handleVisibility = () => {
+      setIsTabHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () =>
+      document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
+  // Pause when hero and all 5 story sections are off screen
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') {
+      setAnyStoryInView(true);
+      return;
+    }
+
+    const targets = [
+      sectionRefs.hero.current,
+      sectionRefs.explorer.current,
+      sectionRefs.categories.current,
+      sectionRefs.provider.current,
+      sectionRefs.vip.current,
+      sectionRefs.finalCta.current,
+    ].filter((el): el is HTMLElement => el !== null);
+
+    if (targets.length === 0) {
+      setAnyStoryInView(true);
+      return;
+    }
+
+    const visibleSet = new Set<Element>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            visibleSet.add(entry.target);
+          } else {
+            visibleSet.delete(entry.target);
+          }
+        }
+        setAnyStoryInView(visibleSet.size > 0);
+      },
+      { rootMargin: '120px 0px' }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [sectionRefs]);
 
   const scrollRef = useRef<ScrollState>({
     hero: 0,
@@ -1693,7 +1949,9 @@ export default function SerenityDropScene({
 
   useEffect(() => {
     const syncAndInvalidate = () => {
-      invalidateRef.current?.();
+      if (!isPausedRef.current) {
+        invalidateRef.current?.();
+      }
     };
 
     const unsubs = [
@@ -1746,29 +2004,19 @@ export default function SerenityDropScene({
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0"
     >
-      <Canvas
-        frameloop="demand"
-        dpr={dpr}
-        camera={{ fov: CAMERA_FOV, position: [0, 0, CAMERA_Z], near: 0.1, far: 50 }}
-        gl={{
-          alpha: false,
-          antialias: true,
-          powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
-        }}
-      >
+      <TreeShakenCanvas frameloop={isPaused ? 'never' : 'demand'} dpr={dpr}>
         <SerenityDropContent
           scrollRef={scrollRef}
           sectionRefs={sectionRefs}
           hoveredCategoryIdRef={hoveredCategoryIdRef}
           isMobile={isMobile}
           isSoftwareGl={isSoftwareGl}
+          isPaused={isPaused}
           onFinalRippleTrigger={onFinalRippleTrigger}
           onReady={onReady}
           invalidateRef={invalidateRef}
         />
-      </Canvas>
+      </TreeShakenCanvas>
     </div>
   );
 }

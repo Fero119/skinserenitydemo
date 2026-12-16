@@ -10,7 +10,6 @@ import {
   type TreatmentCategorySlug,
 } from '../content/site';
 import { useDocumentMeta } from '../hooks/useDocumentMeta';
-import { IllustrativeImage } from '../components/IllustrativeImage';
 import { TapButton, TapLink } from '../components/MotionPrimitives';
 import { TrackedLink } from '../components/TrackedLink';
 import { TreatmentExplorer } from '../components/TreatmentExplorer';
@@ -140,7 +139,7 @@ export function TreatmentsPage() {
                   href={business.phones.guestRelationsHref}
                   location="treatments_empty_search"
                   line="guest_relations"
-                  className="font-semibold tabular-nums text-forest underline underline-offset-4"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4"
                 >
                   {business.phones.guestRelations}
                 </TrackedLink>{' '}
@@ -182,7 +181,7 @@ export function TreatmentsPage() {
                         className="flex min-h-[88px] w-full cursor-pointer flex-col gap-4 bg-white p-4 text-left transition-colors duration-150 hover:bg-stone/50 sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"
                       >
                         <span className="flex items-center gap-4">
-                          <span className="relative block h-16 w-24 shrink-0 overflow-hidden border border-linen bg-stone sm:h-20 sm:w-32">
+                          <span className="relative block h-[72px] w-[72px] shrink-0 overflow-hidden border border-linen bg-stone">
                             <img
                               src={category.image.src}
                               alt={category.image.alt}
@@ -193,12 +192,6 @@ export function TreatmentsPage() {
                               referrerPolicy="no-referrer"
                               className="h-full w-full object-cover"
                             />
-                            <span
-                              aria-hidden="true"
-                              className="pointer-events-none absolute bottom-1 left-1 rounded-full bg-stone/92 px-1.5 py-0.5 font-sans text-[9px] leading-none text-forest"
-                            >
-                              Illustrative image
-                            </span>
                           </span>
                           <span className="font-serif text-[16px] font-normal tracking-[0.06em] uppercase text-forest sm:text-[18px]">
                             {category.name}
@@ -247,13 +240,6 @@ export function TreatmentsPage() {
                           className="overflow-hidden"
                         >
                           <div className="border-t border-linen bg-stone/35 p-6 sm:p-8">
-                            <IllustrativeImage
-                              src={category.image.src}
-                              alt={category.image.alt}
-                              width={category.image.width}
-                              height={category.image.height}
-                              className="mb-6 aspect-[21/9] max-h-[240px] w-full border border-linen"
-                            />
                             <div className="grid gap-6 md:grid-cols-2">
                               {items.map((item) => (
                                 <motion.article

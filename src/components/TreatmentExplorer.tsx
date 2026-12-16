@@ -77,7 +77,7 @@ export function TreatmentExplorer() {
               }
               onClick={() => handleSelectArea(area.id)}
               onKeyDown={(e) => handleRadioKeyDown(e, index)}
-              className={`min-h-[44px] cursor-pointer rounded-[2px] border px-3.5 font-serif text-[14px] tracking-[0.04em] transition-colors duration-150 ${
+              className={`min-h-[44px] min-w-[44px] cursor-pointer rounded-[2px] border px-3.5 font-serif text-[14px] tracking-[0.04em] transition-colors duration-150 ${
                 isSelected
                   ? 'border-sage bg-sage text-charcoal'
                   : 'border-linen bg-white text-forest hover:bg-stone'
@@ -122,10 +122,14 @@ export function TreatmentExplorer() {
                   aria-label={area.label}
                   onClick={() => handleSelectArea(area.id)}
                   style={{ left: `${area.x}%`, top: `${area.y}%` }}
-                  className="group absolute -translate-x-1/2 -translate-y-1/2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full"
+                  className="hotspot-btn group absolute -translate-x-1/2 -translate-y-1/2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full"
                 >
                   <span
-                    className={`block h-3.5 w-3.5 rounded-full border border-forest transition-[transform,background-color,box-shadow] duration-200 motion-reduce:transition-none ${
+                    aria-hidden="true"
+                    className="hotspot-ripple absolute h-3.5 w-3.5 rounded-full border-[1.5px] border-sage bg-sage/35"
+                  />
+                  <span
+                    className={`relative z-10 block h-3.5 w-3.5 rounded-full border border-forest transition-[transform,background-color,box-shadow] duration-200 motion-reduce:transition-none ${
                       isSelected
                         ? 'scale-110 bg-sage shadow-[0_0_0_7px_rgba(164,183,171,0.45)]'
                         : 'bg-white group-hover:bg-sage/75'
@@ -221,7 +225,7 @@ export function TreatmentExplorer() {
                         <div className="pt-1">
                           <Link
                             to={`/treatments/${item.categorySlug}/${item.slug}`}
-                            className="inline-flex min-h-[44px] items-center font-serif text-[14px] tracking-[0.06em] uppercase text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center font-serif text-[14px] tracking-[0.06em] uppercase text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
                           >
                             Learn about {item.name}
                           </Link>

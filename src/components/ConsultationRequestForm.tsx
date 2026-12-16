@@ -205,7 +205,7 @@ export function ConsultationRequestForm({
             href={business.phones.guestRelationsHref}
             location="consultation_success"
             line="guest_relations"
-            className="font-semibold tabular-nums text-forest underline underline-offset-4"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4"
           >
             {business.phones.guestRelations}
           </TrackedLink>
@@ -332,7 +332,7 @@ export function ConsultationRequestForm({
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 text-[15px] text-forest underline underline-offset-4 hover:text-forest-dark sm:justify-start"
+              className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center gap-1.5 text-[15px] text-forest underline underline-offset-4 hover:text-forest-dark sm:justify-start"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back
@@ -595,7 +595,7 @@ export function ConsultationRequestForm({
                 type="button"
                 onClick={() => setStep(1)}
                 disabled={isSubmitting}
-                className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 text-[14px] text-forest underline underline-offset-4 hover:text-forest-dark disabled:opacity-50"
+                className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center gap-1.5 text-[14px] text-forest underline underline-offset-4 hover:text-forest-dark disabled:opacity-50"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back to step 1

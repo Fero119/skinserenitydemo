@@ -87,13 +87,13 @@ export function TreatmentDetailPage() {
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
-        className="border-y border-linen bg-stone px-4 py-3.5 sm:px-6 lg:px-8"
+        className="border-y border-linen bg-stone px-4 py-1 sm:px-6 lg:px-8"
       >
-        <ol className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 text-[14px] text-forest">
+        <ol className="mx-auto flex max-w-7xl flex-wrap items-center gap-1.5 text-[14px] text-forest">
           <li>
             <Link
               to="/"
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               Home
             </Link>
@@ -102,7 +102,7 @@ export function TreatmentDetailPage() {
           <li>
             <Link
               to="/treatments"
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               Treatments
             </Link>
@@ -111,7 +111,7 @@ export function TreatmentDetailPage() {
           <li>
             <Link
               to={`/treatments/${categoryMeta.slug}`}
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               {categoryMeta.name}
             </Link>
@@ -146,7 +146,7 @@ export function TreatmentDetailPage() {
                         href={business.phones.guestRelationsHref}
                         location="treatment_detail_pending"
                         line="guest_relations"
-                        className="font-semibold tabular-nums text-forest underline underline-offset-4"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4"
                       >
                         {business.phones.guestRelations}
                       </TrackedLink>

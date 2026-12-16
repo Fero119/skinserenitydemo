@@ -43,13 +43,13 @@ export function TreatmentCategoryPage() {
       {/* Breadcrumb */}
       <nav
         aria-label="Breadcrumb"
-        className="border-b border-linen bg-stone px-4 py-3.5 sm:px-6 lg:px-8"
+        className="border-b border-linen bg-stone px-4 py-1 sm:px-6 lg:px-8"
       >
-        <ol className="mx-auto flex max-w-7xl flex-wrap items-center gap-2 text-[14px] text-forest">
+        <ol className="mx-auto flex max-w-7xl flex-wrap items-center gap-1.5 text-[14px] text-forest">
           <li>
             <Link
               to="/"
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               Home
             </Link>
@@ -58,7 +58,7 @@ export function TreatmentCategoryPage() {
           <li>
             <Link
               to="/treatments"
-              className="underline underline-offset-4 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] items-center underline underline-offset-4 hover:opacity-75"
             >
               Treatments
             </Link>
@@ -77,8 +77,8 @@ export function TreatmentCategoryPage() {
             <div className="prose-measure space-y-4 lg:col-span-7">
               <h1 tabIndex={-1}>{matched.name}</h1>
               <p className="text-[16px] text-forest">
-                {items.length} {items.length === 1 ? 'treatment' : 'treatments'}{' '}
-                · Every treatment starts with a complimentary consultation.
+                {items.length} {items.length === 1 ? 'treatment' : 'treatments'}
+                . Every treatment starts with a complimentary consultation.
               </p>
             </div>
             <div className="lg:col-span-5">
@@ -143,7 +143,7 @@ export function TreatmentCategoryPage() {
             <TapButton
               type="button"
               onClick={() => openBookingChooser()}
-              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-[2px] bg-sage px-[28px] font-serif text-[15px] font-normal tracking-[0.06em] uppercase text-charcoal transition-colors duration-200 hover:bg-stone hover:text-charcoal"
+              className="btn-primary-on-dark"
             >
               {navigation.ctaLabel}
             </TapButton>

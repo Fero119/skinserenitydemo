@@ -2,6 +2,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -35,7 +36,6 @@ import {
   TapButton,
   TapLink,
 } from '../components/MotionPrimitives';
-import { NewsletterSignup } from '../components/NewsletterSignup';
 import { TrackedLink } from '../components/TrackedLink';
 import { TreatmentExplorer } from '../components/TreatmentExplorer';
 import { useSerenityDropCapability } from '../three/capability';
@@ -55,10 +55,65 @@ export function HomePage() {
   const dropCapability = useSerenityDropCapability();
   const is3DActive = dropCapability.enabled;
 
+  const [idleReady, setIdleReady] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [hoveredCategoryId, setHoveredCategoryId] =
     useState<CategoryCardId | null>(null);
   const [, setFinalRippleActive] = useState(false);
+
+  // Load the 3D chunk only after the page is idle (1.5s timeout) and only on Home
+  useEffect(() => {
+    if (!is3DActive) {
+      setIdleReady(false);
+      setSceneReady(false);
+      return;
+    }
+
+    let cancelled = false;
+    const onIdle = () => {
+      if (!cancelled) {
+        setIdleReady(true);
+      }
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(onIdle, { timeout: 1500 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+
+    const timerId = window.setTimeout(onIdle, 1500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [is3DActive]);
+
+  // Preload hero-room.webp ONLY when 3D will not run (reduced motion, no WebGL, low memory)
+  useEffect(() => {
+    if (is3DActive || typeof document === 'undefined') {
+      return;
+    }
+
+    const existing = document.head.querySelector<HTMLLinkElement>(
+      'link[rel="preload"][href="/images/hero-room.webp"]'
+    );
+    if (existing) {
+      return;
+    }
+
+    const preloadLink = document.createElement('link');
+    preloadLink.rel = 'preload';
+    preloadLink.as = 'image';
+    preloadLink.href = '/images/hero-room.webp';
+    document.head.appendChild(preloadLink);
+
+    return () => {
+      preloadLink.remove();
+    };
+  }, [is3DActive]);
 
   const useCanvasBackdrop = is3DActive && sceneReady;
 
@@ -97,8 +152,6 @@ export function HomePage() {
 
   const finalCtaRef = useRef<HTMLElement | null>(null);
   const finalStageRef = useRef<HTMLDivElement | null>(null);
-
-  const newsletterRef = useRef<HTMLElement | null>(null);
 
   // Category card refs for 3D floating drops
   const catInjectablesRef = useRef<HTMLElement | null>(null);
@@ -167,8 +220,8 @@ export function HomePage() {
 
   return (
     <div className="relative">
-      {/* Fixed 3D background layer (lazy-loaded so text renders first; unmounts when leaving Home) */}
-      {is3DActive && (
+      {/* Fixed 3D background layer (idle-loaded via requestIdleCallback so text paints first; unmounts when leaving Home) */}
+      {is3DActive && idleReady && (
         <Suspense fallback={null}>
           <SerenityDropScene
             sectionRefs={serenitySectionRefs}
@@ -186,7 +239,9 @@ export function HomePage() {
         id="hero"
         ref={heroRef}
         className={`relative z-10 flex items-center ${
-          is3DActive ? 'pt-0 pb-14 lg:min-h-[88vh] lg:py-20' : 'py-14 lg:min-h-[88vh] lg:py-20'
+          is3DActive
+            ? 'pt-0 pb-6 lg:min-h-[88vh] lg:py-20'
+            : 'py-10 lg:min-h-[88vh] lg:py-20'
         } ${
           useCanvasBackdrop
             ? 'bg-transparent'
@@ -194,27 +249,42 @@ export function HomePage() {
         }`}
       >
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          {/* Mobile reserved 240px stage directly under header and above H1 */}
+          {/* Mobile reserved stage directly under header and above location line + H1 */}
           {is3DActive && (
             <div
               ref={heroMobileStageRef}
               aria-hidden="true"
-              className="h-[240px] w-full lg:hidden"
+              className="mb-2 h-[196px] w-full sm:h-[220px] lg:hidden"
             />
           )}
 
-          <div className="grid items-center gap-12 lg:grid-cols-[55fr_45fr] lg:gap-16">
+          <div className="grid items-center gap-8 lg:grid-cols-[55fr_45fr] lg:gap-16">
             {/* Left column (55%) */}
-            <div ref={heroTextColRef} className="space-y-6">
-              <h1 ref={heroH1Ref} tabIndex={-1} className="hero-enter-h1 max-w-[17ch]">
+            <div
+              ref={heroTextColRef}
+              className="space-y-3.5 sm:space-y-5 lg:space-y-6"
+            >
+              <p className="hero-enter-h1 inline-flex items-center gap-1.5 font-sans text-[15px] leading-snug text-forest">
+                <MapPin
+                  className="h-4 w-4 shrink-0 text-forest"
+                  aria-hidden="true"
+                />
+                <span>{homeCopy.hero.locationLine}</span>
+              </p>
+
+              <h1
+                ref={heroH1Ref}
+                tabIndex={-1}
+                className="hero-enter-h1 max-w-[14ch] text-[36px] leading-[1.04] tracking-[-0.015em] [text-wrap:wrap] sm:text-[clamp(40px,5vw,76px)]"
+              >
                 {homeCopy.hero.heading}
               </h1>
 
-              <p className="hero-enter-sub prose-measure text-[17px] leading-[1.7] text-charcoal sm:text-[18px]">
+              <p className="hero-enter-sub prose-measure text-[16px] leading-[1.6] text-charcoal sm:text-[18px] sm:leading-[1.7]">
                 {homeCopy.hero.subheadline}
               </p>
 
-              <div className="hero-enter-cta flex flex-col items-start gap-3 pt-2">
+              <div className="hero-enter-cta flex flex-col items-start gap-2 pt-1 lg:gap-3 lg:pt-2">
                 <TapButton
                   type="button"
                   onClick={() => openBookingChooser()}
@@ -226,26 +296,32 @@ export function HomePage() {
                   href={business.phones.guestRelationsHref}
                   location="home_hero"
                   line="guest_relations"
-                  className="inline-flex min-h-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
                 >
                   Call {business.phones.guestRelations}
                 </TrackedLink>
               </div>
 
-              <p className="hero-enter-cta pt-2 font-sans text-[14px] text-forest">
-                {homeCopy.hero.trustLine}
-              </p>
+              <div className="hero-enter-cta space-y-0.5 pt-1 font-sans text-[14px] leading-snug text-forest">
+                {homeCopy.hero.trustLines.map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+              </div>
             </div>
 
             {/* Right column (45%): empty visual area for 3D drop when active; hero-room.webp fallback otherwise */}
             <div
               ref={heroRightColRef}
-              className="mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none"
+              className={
+                is3DActive
+                  ? 'hidden lg:ml-auto lg:mr-0 lg:block lg:w-full'
+                  : 'mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none'
+              }
             >
               {is3DActive ? (
                 <div
                   aria-hidden="true"
-                  className="hidden aspect-[4/5] w-full lg:block"
+                  className="aspect-[4/5] w-full"
                 />
               ) : (
                 <IllustrativeImage
@@ -267,9 +343,10 @@ export function HomePage() {
         role="status"
         className="relative z-10 border-y border-forest/15 bg-linen px-4 py-3.5 text-center sm:px-6"
       >
-        <p className="mx-auto max-w-5xl font-sans text-[14px] text-forest sm:text-[15px]">
-          Aesthetic office: {aestheticStatus} · Medical practice: {medicalStatus}
-        </p>
+        <div className="mx-auto flex max-w-5xl flex-col items-center justify-center gap-1 font-sans text-[14px] text-forest sm:flex-row sm:gap-6 sm:text-[15px]">
+          <span>Aesthetic office: {aestheticStatus}</span>
+          <span>Medical practice: {medicalStatus}</span>
+        </div>
       </div>
 
       {/* 2. FIND TREATMENTS BY AREA (transparent when 3D backdrop is live) */}
@@ -537,33 +614,28 @@ export function HomePage() {
               {navigation.ctaLabel}
             </TapButton>
           </div>
+
+          {reviews.length === 0 && (
+            <p className="mt-8 text-center font-sans text-[14px] text-forest/85">
+              {homeCopy.reviews.emptyNote}
+            </p>
+          )}
         </div>
       </section>
 
-      {/* 6. REVIEWS (solid white band; scrolls over drop) */}
-      <section
-        id="reviews"
-        ref={reviewsRef}
-        className="relative z-10 border-b border-linen bg-white py-20 lg:py-28"
-      >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <h2>{homeCopy.reviews.heading}</h2>
-            <CenteredSectionRule />
-          </div>
-
-          {reviews.length === 0 ? (
-            <div className="mx-auto mt-12 max-w-2xl text-center">
-              <div className="rounded-[2px] border border-dashed border-linen bg-white p-8 sm:p-12">
-                <p className="text-[16px] leading-[1.7] text-charcoal/85">
-                  {homeCopy.reviews.emptyPlaceholder}
-                </p>
-              </div>
-              <p className="mt-4 text-[14px] text-charcoal/80">
-                {homeCopy.reviews.disclaimer}
-              </p>
+      {/* 6. REVIEWS (solid white band; rendered only when approved reviews exist) */}
+      {reviews.length > 0 && (
+        <section
+          id="reviews"
+          ref={reviewsRef}
+          className="relative z-10 border-b border-linen bg-white py-20 lg:py-28"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center">
+              <h2>{homeCopy.reviews.heading}</h2>
+              <CenteredSectionRule />
             </div>
-          ) : (
+
             <div className="mt-12 space-y-6">
               <div className="grid gap-8 md:grid-cols-3">
                 {reviews.map((review) => (
@@ -576,10 +648,10 @@ export function HomePage() {
                     </p>
                     <footer className="mt-5 text-[14px] text-forest">
                       <span>{review.name}</span>
-                      {' · '}
+                      {', '}
                       <ExternalLink
                         href={review.url}
-                        className="inline-flex items-center gap-1 underline underline-offset-4"
+                        className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1 underline underline-offset-4"
                       >
                         {review.source}
                       </ExternalLink>
@@ -591,9 +663,9 @@ export function HomePage() {
                 {homeCopy.reviews.disclaimer}
               </p>
             </div>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
 
       {/* 7. VIP TEASER (drop sits in reserved stage above cards or in right margin on ultra-wide, never over a card) */}
       <section
@@ -842,7 +914,7 @@ export function HomePage() {
             <TapButton
               type="button"
               onClick={() => openBookingChooser()}
-              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-[2px] bg-sage px-[28px] font-serif text-[15px] font-normal tracking-[0.06em] uppercase text-charcoal transition-colors duration-200 hover:bg-stone hover:text-charcoal"
+              className="btn-primary-on-dark"
             >
               {navigation.ctaLabel}
             </TapButton>
@@ -857,11 +929,6 @@ export function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* 11. NEWSLETTER (solid stone strip; scrolls over drop) */}
-      <div className="relative z-10 bg-stone">
-        <NewsletterSignup sectionRef={newsletterRef} />
-      </div>
     </div>
   );
 }

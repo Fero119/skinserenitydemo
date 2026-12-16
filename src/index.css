@@ -108,13 +108,19 @@
 }
 
 /* Primary & Secondary architectural buttons: 2px radius, 48px tall, 28px side padding, uppercase serif 15px */
-.btn-primary {
+/* Liquid fill rises from bottom via inner ::before layer with clip-path inset(100% 0 0 0) -> inset(0), 350ms cubic-bezier(.2,.7,.2,1) */
+.btn-primary,
+.btn-primary-on-dark {
+  position: relative;
   display: inline-flex;
   min-height: 48px;
+  min-width: 44px;
   max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  overflow: hidden;
+  isolation: isolate;
   border-radius: 2px;
   background-color: var(--color-sage);
   padding: 10px 20px;
@@ -127,22 +133,42 @@
   color: var(--color-charcoal);
   white-space: normal;
   cursor: pointer;
-  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 350ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.btn-primary:hover {
+.btn-primary-on-dark {
+  border: 1px solid var(--color-sage);
+}
+
+.btn-primary::before,
+.btn-primary-on-dark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background-color: var(--color-forest);
-  color: var(--color-stone);
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 350ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  pointer-events: none;
+}
+
+.btn-primary:active:not(:disabled),
+.btn-primary-on-dark:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn-secondary {
+  position: relative;
   display: inline-flex;
   min-height: 48px;
+  min-width: 44px;
   max-width: 100%;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  overflow: hidden;
+  isolation: isolate;
   border-radius: 2px;
   border: 1px solid var(--color-forest);
   background-color: transparent;
@@ -156,16 +182,44 @@
   color: var(--color-forest);
   white-space: normal;
   cursor: pointer;
-  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: color 350ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.btn-secondary:hover {
+.btn-secondary::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   background-color: var(--color-linen);
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path 350ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  pointer-events: none;
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled),
+  .btn-primary-on-dark:hover:not(:disabled) {
+    color: var(--color-stone);
+  }
+
+  .btn-primary:hover:not(:disabled)::before,
+  .btn-primary-on-dark:hover:not(:disabled)::before {
+    clip-path: inset(0 0 0 0);
+  }
+
+  .btn-secondary:hover:not(:disabled)::before {
+    clip-path: inset(0 0 0 0);
+  }
 }
 
 @media (min-width: 420px) {
   .btn-primary,
+  .btn-primary-on-dark,
   .btn-secondary {
     padding: 0 28px;
     white-space: nowrap;
@@ -205,9 +259,41 @@
   animation: hero-rise-in 800ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
 }
 
-/* Cards: pointer hover turns border forest and scales inner image to 1.04 over 500ms. No lift, no shadow. */
+/* Nav links: 1px forest underline grows from centre outward (scaleX 0 -> 1, 250ms); current page keeps it */
+.nav-link-line {
+  transform-origin: center;
+  transform: scaleX(0);
+  transition: transform 250ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.nav-link-active .nav-link-line {
+  transform: scaleX(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .nav-link:hover .nav-link-line {
+    transform: scaleX(1);
+  }
+}
+
+/* Cards: on hover, image scales to 1.04 over 500ms and a thin sage line draws along top edge (scaleX 0 -> 1). No lift, no shadow. */
 .card-interactive {
-  transition: border-color 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+}
+
+.card-interactive::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 20;
+  background-color: var(--color-sage);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 350ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  pointer-events: none;
 }
 
 .card-interactive .card-zoom-img {
@@ -215,12 +301,35 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .card-interactive:hover {
-    border-color: var(--color-forest);
+  .card-interactive:hover::after {
+    transform: scaleX(1);
   }
 
   .card-interactive:hover .card-zoom-img {
     transform: scale(1.04);
+  }
+}
+
+/* Treatment Explorer hotspots: soft sage ripple ring expands once from dot (scale 1 -> 2.2, opacity 0.5 -> 0, 600ms) */
+@keyframes hotspot-sage-ripple {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+.hotspot-ripple {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .hotspot-btn:hover .hotspot-ripple {
+    animation: hotspot-sage-ripple 600ms cubic-bezier(0.2, 0.7, 0.2, 1) 1 forwards;
   }
 }
 
@@ -250,10 +359,22 @@
 
 @media (prefers-reduced-motion: reduce) {
   .btn-primary,
+  .btn-primary-on-dark,
   .btn-secondary,
+  .btn-primary::before,
+  .btn-primary-on-dark::before,
+  .btn-secondary::before,
+  .nav-link-line,
   .card-interactive,
+  .card-interactive::after,
   .card-interactive .card-zoom-img {
     transition: none;
+  }
+
+  .btn-primary:active:not(:disabled),
+  .btn-primary-on-dark:active:not(:disabled),
+  .btn-secondary:active:not(:disabled) {
+    transform: none;
   }
 
   .hero-enter-h1,
@@ -266,6 +387,11 @@
 
   .card-interactive:hover .card-zoom-img {
     transform: none;
+  }
+
+  .hotspot-btn:hover .hotspot-ripple {
+    animation: none;
+    opacity: 0;
   }
 
   .serenity-cta-ring {

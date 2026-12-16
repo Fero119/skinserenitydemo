@@ -102,19 +102,17 @@ export function BookingChooser() {
     ? { opacity: 0 }
     : isMobile
       ? { opacity: 0, y: 48 }
-      : { opacity: 0, scale: 0.97 };
+      : { opacity: 0, y: 12 };
 
   const panelAnimate = prefersReducedMotion
     ? { opacity: 1 }
-    : isMobile
-      ? { opacity: 1, y: 0 }
-      : { opacity: 1, scale: 1 };
+    : { opacity: 1, y: 0 };
 
   const panelExit = prefersReducedMotion
     ? { opacity: 0 }
     : isMobile
       ? { opacity: 0, y: 48 }
-      : { opacity: 0, scale: 0.97 };
+      : { opacity: 0, y: 12 };
 
   return (
     <AnimatePresence>
@@ -157,7 +155,7 @@ export function BookingChooser() {
                 type="button"
                 onClick={closeBookingChooser}
                 aria-label="Close"
-                className="inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-forest/30 bg-white text-forest transition-colors hover:bg-linen"
+                className="inline-flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-[2px] border border-forest/30 bg-white text-forest transition-colors hover:bg-linen"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
@@ -203,7 +201,7 @@ export function BookingChooser() {
                         name: 'booking_cta_click',
                         params: { page: pathname, destination: 'phone' },
                       }}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[15px] font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 text-[15px] font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
                     >
                       <Phone className="h-4 w-4" aria-hidden="true" />
                       Call {business.phones.guestRelations}
@@ -256,7 +254,7 @@ export function BookingChooser() {
                         name: 'booking_cta_click',
                         params: { page: pathname, destination: 'phone' },
                       }}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 text-[15px] font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
+                      className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 text-[15px] font-semibold tabular-nums text-forest underline underline-offset-4 hover:text-forest-dark"
                     >
                       <Phone className="h-4 w-4" aria-hidden="true" />
                       Call {business.phones.medicalOffice}
@@ -268,7 +266,7 @@ export function BookingChooser() {
                         href={business.phones.medicalOfficeHref}
                         location="booking_chooser_fallback"
                         line="medical_office"
-                        className="tabular-nums text-forest underline underline-offset-4"
+                        className="inline-flex min-h-[46px] min-w-[46px] items-center tabular-nums text-forest underline underline-offset-4"
                       >
                         {business.phones.medicalOffice}
                       </TrackedLink>

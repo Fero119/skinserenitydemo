@@ -25,7 +25,7 @@ export function SiteFooter() {
                   location="footer"
                   showExternalIcon
                   srOnlyNewTabNotice
-                  className="inline-flex min-h-[44px] items-center gap-1.5 text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center gap-1.5 text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
                 >
                   <span>{business.address}</span>
                 </TrackedLink>
@@ -34,7 +34,7 @@ export function SiteFooter() {
                 <TrackedLink
                   href={`mailto:${business.email}`}
                   location="footer"
-                  className="inline-flex min-h-[44px] items-center break-all text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center break-all text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
                 >
                   {business.email}
                 </TrackedLink>
@@ -48,7 +48,7 @@ export function SiteFooter() {
                   href={business.phones.guestRelationsHref}
                   location="footer"
                   line="guest_relations"
-                  className="inline-flex min-h-[44px] items-center font-semibold tabular-nums text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
                 >
                   {business.phones.guestRelations}
                 </TrackedLink>
@@ -59,7 +59,7 @@ export function SiteFooter() {
                   href={business.phones.aestheticOfficeHref}
                   location="footer"
                   line="aesthetic_office"
-                  className="inline-flex min-h-[44px] items-center font-semibold tabular-nums text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-stone underline decoration-sage/60 underline-offset-4 transition-colors duration-150 hover:text-sage"
                 >
                   {business.phones.aestheticOffice}
                 </TrackedLink>
@@ -118,7 +118,7 @@ export function SiteFooter() {
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="inline-flex min-h-[44px] items-center text-[15px] text-stone transition-colors duration-150 hover:text-sage"
+                    className="inline-flex min-h-[44px] min-w-[44px] items-center text-[15px] text-stone transition-colors duration-150 hover:text-sage"
                   >
                     {link.label}
                   </Link>

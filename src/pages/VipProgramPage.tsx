@@ -162,7 +162,7 @@ export function VipProgramPage() {
               </h1>
               <p className="prose-measure mt-6 text-[19px] leading-[1.7] text-charcoal">
                 A monthly membership that banks credit for your treatments and
-                saves you 10–20%.
+                saves you 10 to 20%.
               </p>
             </div>
 
@@ -338,10 +338,8 @@ export function VipProgramPage() {
               return (
                 <article
                   key={tier.id}
-                  className={`flex flex-col justify-between rounded-[2px] bg-white p-6 sm:p-8 ${
-                    isClosest
-                      ? 'border-2 border-forest'
-                      : 'card-interactive border border-linen'
+                  className={`card-interactive flex flex-col justify-between rounded-[2px] bg-white p-6 sm:p-8 ${
+                    isClosest ? 'border-2 border-forest' : 'border border-linen'
                   }`}
                 >
                   <div>

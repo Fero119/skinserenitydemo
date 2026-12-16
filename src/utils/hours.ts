@@ -52,7 +52,7 @@ function formatHourRange(open: string, close: string): string {
     const hour12 = rawHours % 12 || 12;
     return `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
   };
-  return `${formatFull(open)} – ${formatFull(close)}`;
+  return `${formatFull(open)} to ${formatFull(close)}`;
 }
 
 function getNewYorkNow(referenceDate: Date = new Date()): {
@@ -90,7 +90,7 @@ function getNewYorkNow(referenceDate: Date = new Date()): {
 
 /**
  * Returns live status in America/New_York time, e.g.:
- * "Open now until 5 PM" or "Closed · opens Mon 9 AM"
+ * "Open now until 5 PM" or "Closed, opens Mon 9 AM"
  */
 export function getOpenStatus(
   hours: WeeklyHours,
@@ -108,7 +108,7 @@ export function getOpenStatus(
     }
 
     if (minutes < openMinutes) {
-      return `Closed · opens ${DAY_SHORT_LABELS[dayKey]} ${formatHourShort(todayHours.open)}`;
+      return `Closed, opens ${DAY_SHORT_LABELS[dayKey]} ${formatHourShort(todayHours.open)}`;
     }
   }
 
@@ -116,7 +116,7 @@ export function getOpenStatus(
     const nextDayKey = DAY_KEYS[(dayIndex + offset) % 7];
     const nextHours = hours[nextDayKey];
     if (nextHours) {
-      return `Closed · opens ${DAY_SHORT_LABELS[nextDayKey]} ${formatHourShort(nextHours.open)}`;
+      return `Closed, opens ${DAY_SHORT_LABELS[nextDayKey]} ${formatHourShort(nextHours.open)}`;
     }
   }
 

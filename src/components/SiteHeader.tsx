@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   AnimatePresence,
-  LayoutGroup,
   motion,
   useReducedMotion,
 } from 'motion/react';
@@ -168,42 +167,31 @@ export function SiteHeader() {
             </span>
           </Link>
 
-          {/* Desktop (>=1024px): uppercase serif nav links with motion layoutId 1px underline */}
-          <LayoutGroup id="primary-nav">
-            <nav
-              aria-label="Primary"
-              className="hidden items-center gap-5 lg:flex xl:gap-7"
-            >
-              {navigation.primary.map((item) => {
-                const active = isRouteActive(item.to);
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    aria-current={active ? 'page' : undefined}
-                    className="relative inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap font-serif text-[14px] tracking-[0.06em] uppercase text-forest transition-opacity duration-200 hover:opacity-75"
-                  >
-                    {item.label}
-                    {active && (
-                      <motion.span
-                        layoutId={
-                          prefersReducedMotion
-                            ? undefined
-                            : 'active-nav-underline'
-                        }
-                        transition={{
-                          duration: prefersReducedMotion ? 0 : 0.25,
-                          ease: [0.22, 1, 0.36, 1],
-                        }}
-                        className="absolute inset-x-0 bottom-2 h-[1px] bg-forest"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </Link>
-                );
-              })}
-            </nav>
-          </LayoutGroup>
+          {/* Desktop (>=1024px): uppercase serif nav links with center-out 1px forest underline */}
+          <nav
+            aria-label="Primary"
+            className="hidden items-center gap-5 lg:flex xl:gap-7"
+          >
+            {navigation.primary.map((item) => {
+              const active = isRouteActive(item.to);
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  aria-current={active ? 'page' : undefined}
+                  className={`nav-link relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap px-1 font-serif text-[14px] tracking-[0.06em] uppercase text-forest ${
+                    active ? 'nav-link-active' : ''
+                  }`}
+                >
+                  {item.label}
+                  <span
+                    className="nav-link-line pointer-events-none absolute inset-x-1 bottom-2 h-[1px] bg-forest"
+                    aria-hidden="true"
+                  />
+                </Link>
+              );
+            })}
+          </nav>
 
           {/* Desktop right actions: phone + sage BOOK A FREE CONSULTATION button */}
           <div className="hidden shrink-0 items-center gap-4 lg:flex xl:gap-5">
@@ -211,7 +199,7 @@ export function SiteHeader() {
               href={business.phones.guestRelationsHref}
               location="header"
               line="guest_relations"
-              className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap font-sans text-[14px] font-semibold tabular-nums text-forest transition-opacity duration-200 hover:opacity-75"
+              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap px-1 font-sans text-[14px] font-semibold tabular-nums text-forest transition-opacity duration-200 hover:opacity-75"
             >
               {business.phones.guestRelations}
             </TrackedLink>

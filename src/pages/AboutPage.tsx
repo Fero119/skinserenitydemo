@@ -177,7 +177,7 @@ export function AboutPage() {
               onClick={(e) =>
                 openBookingChooser({ returnFocusEl: e.currentTarget })
               }
-              className="inline-flex min-h-[48px] cursor-pointer items-center justify-center rounded-[2px] bg-sage px-[28px] font-serif text-[15px] font-normal tracking-[0.06em] uppercase text-charcoal transition-colors duration-200 hover:bg-stone hover:text-charcoal"
+              className="btn-primary-on-dark"
             >
               {navigation.ctaLabel}
             </TapButton>

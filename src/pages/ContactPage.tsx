@@ -183,7 +183,7 @@ export function ContactPage() {
                   9920 4th Avenue, Suite 206
                 </span>
                 <span className="mt-1 block text-[13px] text-charcoal/70">
-                  Brooklyn, NY 11209 · opens Google Maps in a new tab
+                  Brooklyn, NY 11209 (opens Google Maps in a new tab)
                 </span>
               </div>
             </TrackedLink>
@@ -383,7 +383,7 @@ export function ContactPage() {
                       href={business.phones.guestRelationsHref}
                       location="contact_form_success"
                       line="guest_relations"
-                      className="font-semibold tabular-nums text-forest underline underline-offset-4"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4"
                     >
                       {business.phones.guestRelations}
                     </TrackedLink>
@@ -628,7 +628,7 @@ export function ContactPage() {
                 our{' '}
                 <Link
                   to="/privacy-policy"
-                  className="text-forest underline underline-offset-4 hover:text-forest-dark"
+                  className="inline-flex min-h-[44px] min-w-[44px] items-center text-forest underline underline-offset-4 hover:text-forest-dark"
                 >
                   Privacy Policy
                 </Link>

@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import { type BufferGeometry, SphereGeometry } from 'three';
 
 /**
  * Builds the procedural Serenity Drop geometry from a 128-segment sphere:
@@ -6,8 +6,8 @@ import * as THREE from 'three';
  * and pinches x and z gently toward the center so the silhouette is soft
  * and organic, never sharp.
  */
-export function createTeardropGeometry(radius = 0.48): THREE.BufferGeometry {
-  const geometry = new THREE.SphereGeometry(radius, 128, 128);
+export function createTeardropGeometry(radius = 0.48): BufferGeometry {
+  const geometry = new SphereGeometry(radius, 128, 128);
   const pos = geometry.attributes.position;
 
   for (let i = 0; i < pos.count; i += 1) {

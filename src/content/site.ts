@@ -206,13 +206,13 @@ export const business: BusinessInfo = {
   },
   hoursSummary: {
     aesthetic: [
-      { days: 'Mon – Fri', hours: '9:00 AM – 5:00 PM' },
-      { days: 'Saturday', hours: '9:00 AM – 3:00 PM' },
+      { days: 'Mon to Fri', hours: '9:00 AM to 5:00 PM' },
+      { days: 'Saturday', hours: '9:00 AM to 3:00 PM' },
       { days: 'Sunday', hours: 'Closed' },
     ],
     medical: [
-      { days: 'Mon, Wed', hours: '11:00 AM – 6:00 PM' },
-      { days: 'Tue, Fri', hours: '10:00 AM – 3:00 PM' },
+      { days: 'Mon, Wed', hours: '11:00 AM to 6:00 PM' },
+      { days: 'Tue, Fri', hours: '10:00 AM to 3:00 PM' },
       { days: 'Thu, Sat, Sun', hours: 'Closed' },
     ],
   },
@@ -557,12 +557,14 @@ export const reviews: ReviewItem[] = [];
 
 export const homeCopy = {
   hero: {
-    heading:
-      'Physician-founded aesthetics and wellness in Bay Ridge, Brooklyn',
+    locationLine: 'Bay Ridge, Brooklyn',
+    heading: 'Aesthetics and wellness, planned by a physician.',
     subheadline:
-      'Injectables, skin treatments and wellness care, planned with Dr. Anna Suponya, MD. Every plan starts with a complimentary consultation.',
-    trustLine:
-      'MD with 20+ years in internal medicine · 9920 4th Avenue, Suite 206',
+      'Injectables, skin treatments and wellness care with Dr. Anna Suponya, MD. Every plan starts with a complimentary consultation.',
+    trustLines: [
+      'MD with 20+ years in internal medicine',
+      '9920 4th Avenue, Suite 206',
+    ] as readonly string[],
     image: {
       src: '/images/hero-room.webp',
       width: 1200,
@@ -609,12 +611,12 @@ export const homeCopy = {
   },
   reviews: {
     heading: 'What clients say',
-    emptyPlaceholder:
-      'Real Google reviews go here once the clinic approves them (demo placeholder).',
+    emptyNote:
+      'Client reviews will appear here once the clinic approves them. (Demo)',
     disclaimer: 'Individual experiences vary and results are not guaranteed.',
   },
   vip: {
-    heading: 'Planning ongoing care? VIP members save 10–20%.',
+    heading: 'Planning ongoing care? VIP members save 10 to 20%.',
     ctaLabel: 'Compare VIP plans',
   },
   faq: {
@@ -694,12 +696,12 @@ export const footerCopy = {
 } as const;
 
 export const explorerAreas: ExplorerAreaMeta[] = [
-  { id: 'forehead', label: 'Forehead and brows', onFaceSvg: true, x: 56, y: 20 },
-  { id: 'eyes', label: 'Eyes', onFaceSvg: true, x: 63, y: 31 },
-  { id: 'cheeks', label: 'Cheeks', onFaceSvg: true, x: 47, y: 42 },
-  { id: 'lips', label: 'Lips', onFaceSvg: true, x: 61, y: 51 },
-  { id: 'jaw', label: 'Jaw and neck', onFaceSvg: true, x: 44, y: 63 },
-  { id: 'skin', label: 'Skin quality', onFaceSvg: true, x: 31, y: 36 },
+  { id: 'forehead', label: 'Forehead and brows', onFaceSvg: true, x: 68, y: 20 },
+  { id: 'eyes', label: 'Eyes', onFaceSvg: true, x: 67, y: 31 },
+  { id: 'cheeks', label: 'Cheeks', onFaceSvg: true, x: 59, y: 41 },
+  { id: 'lips', label: 'Lips', onFaceSvg: true, x: 70, y: 47 },
+  { id: 'jaw', label: 'Jaw and neck', onFaceSvg: true, x: 57, y: 57 },
+  { id: 'skin', label: 'Skin quality', onFaceSvg: true, x: 53, y: 30 },
   { id: 'body', label: 'Body', onFaceSvg: false },
   { id: 'wellness', label: 'Whole-body wellness', onFaceSvg: false },
 ];
@@ -729,7 +731,7 @@ export const seo = {
   vip: {
     title: 'VIP Membership | Skin Serenity Med Spa, Brooklyn',
     description:
-      'A monthly membership that banks credit for your treatments and saves you 10–20% at Skin Serenity in Bay Ridge, Brooklyn.',
+      'A monthly membership that banks credit for your treatments and saves you 10 to 20% at Skin Serenity in Bay Ridge, Brooklyn.',
   },
   about: {
     title: 'About Skin Serenity | Med Spa in Bay Ridge, Brooklyn',

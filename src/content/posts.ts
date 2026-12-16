@@ -28,7 +28,7 @@ export const posts: BlogPost[] = [
     title: 'What happens at a med spa consultation (sample article)',
     excerpt:
       'Every treatment plan at Skin Serenity starts with a complimentary consultation. Here is how the three-step process works.',
-    date: 'Sample draft — date TBD (demo placeholder)',
+    date: 'Sample draft. Date TBD (demo placeholder)',
     author: 'Skin Serenity team',
     reviewer: '[Medical reviewer name (demo placeholder)]',
     body: [
