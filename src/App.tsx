@@ -2,6 +2,7 @@ import { MotionConfig } from 'motion/react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { seo } from './content/site';
 import { Layout } from './components/Layout';
+import { PageTransitionProvider } from './components/PageTransition';
 import { BookingProvider } from './context/BookingContext';
 import { AboutPage } from './pages/AboutPage';
 import { BlogIndexPage } from './pages/BlogIndexPage';
@@ -19,8 +20,9 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
-        <BookingProvider>
-          <Routes>
+        <PageTransitionProvider>
+          <BookingProvider>
+            <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<HomePage />} />
 
@@ -87,8 +89,9 @@ export default function App() {
 
               <Route path="*" element={<NotFoundPage />} />
             </Route>
-          </Routes>
-        </BookingProvider>
+            </Routes>
+          </BookingProvider>
+        </PageTransitionProvider>
       </BrowserRouter>
     </MotionConfig>
   );

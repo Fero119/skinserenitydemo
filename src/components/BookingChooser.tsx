@@ -140,7 +140,7 @@ export function BookingChooser() {
               duration: prefersReducedMotion ? 0 : 0.24,
               ease: [0.22, 1, 0.36, 1],
             }}
-            className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-t-[2px] border border-linen bg-white p-6 shadow-[var(--shadow-floating)] md:rounded-[2px] md:p-8"
+            className="relative z-10 max-h-[92dvh] w-full max-w-2xl overflow-x-hidden overflow-y-auto rounded-t-[2px] border border-linen bg-white p-6 shadow-[var(--shadow-floating)] md:rounded-[2px] md:p-8"
           >
             <div className="flex items-start justify-between gap-4 border-b border-linen pb-4">
               <h2

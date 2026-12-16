@@ -16,18 +16,24 @@ import {
   Group,
   HalfFloatType,
   HemisphereLight,
+  InstancedMesh,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
+  Object3D,
+  Plane,
   PlaneGeometry,
   PMREMGenerator,
+  Raycaster,
   Scene,
   setConsoleFunction,
-  ShaderMaterial,
   SphereGeometry,
   SRGBColorSpace,
   TorusGeometry,
+  Vector2,
+  Vector3,
   WebGLCubeRenderTarget,
   type Material,
   type Texture,
@@ -43,16 +49,27 @@ import {
 } from '@react-three/fiber';
 import { MeshTransmissionMaterial } from '@react-three/drei/core/MeshTransmissionMaterial';
 import { Lightformer } from '@react-three/drei/core/Lightformer';
-import { useScroll, useSpring } from 'motion/react';
+import { useScroll, useSpring, type MotionValue } from 'motion/react';
 import { createTeardropGeometry } from './dropGeometry';
+import {
+  createCrownDropletSpecs,
+  createReboundColumnGeometry,
+  createReboundColumnMaterial,
+  createSerumPoolGeometry,
+  createSerumPoolMaterial,
+  MAX_POINTER_RIPPLES,
+  MAX_SECONDARY_RIPPLES,
+} from './serumPool';
 
 extend({
   Color,
   DirectionalLight,
   Group,
   HemisphereLight,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   TorusGeometry,
@@ -84,6 +101,7 @@ export type CategoryCardId =
 
 export interface SerenitySectionRefs {
   hero: RefObject<HTMLElement | null>;
+  heroSticky: RefObject<HTMLElement | null>;
   heroH1: RefObject<HTMLElement | null>;
   heroTextCol: RefObject<HTMLElement | null>;
   heroRightCol: RefObject<HTMLElement | null>;
@@ -106,20 +124,36 @@ export interface SerenitySectionRefs {
 
   vip: RefObject<HTMLElement | null>;
   vipHeader: RefObject<HTMLElement | null>;
+  vipHeading: RefObject<HTMLElement | null>;
   vipCards: RefObject<HTMLElement | null>;
-  vipDesktopStage: RefObject<HTMLElement | null>;
   vipMobileStage: RefObject<HTMLElement | null>;
 
+  location: RefObject<HTMLElement | null>;
   finalCta: RefObject<HTMLElement | null>;
-  finalStage: RefObject<HTMLElement | null>;
+  finalApproachStage: RefObject<HTMLElement | null>;
 }
+
+export interface PoolPointerEvent {
+  clientX: number;
+  clientY: number;
+  isTap: boolean;
+}
+
+export type PoolPointerHandlerRef = RefObject<
+  ((event: PoolPointerEvent) => void) | null
+>;
 
 export interface SerenityDropSceneProps {
   sectionRefs: SerenitySectionRefs;
+  heroProgress?: MotionValue<number>;
+  poolPointerHandlerRef?: PoolPointerHandlerRef;
   hoveredCategoryId: CategoryCardId | null;
   isMobile: boolean;
+  isPhone: boolean;
   isSoftwareGl: boolean;
-  onFinalRippleTrigger: (active: boolean) => void;
+  staticHeroOnly?: boolean;
+  finalLandingRunId: number;
+  finalLandingArmed: boolean;
   onReady?: () => void;
 }
 
@@ -168,8 +202,15 @@ const SPRING_CONFIG = { stiffness: 80, damping: 20 };
 const MAX_TILT_RAD = MathUtils.degToRad(4);
 
 const TRANSMISSION_BG = new Color('#EAEAE4');
-const FINAL_CTA_SCREEN_COLOR = new Color('#47574C');
-const FINAL_CTA_FBO_COLOR = new Color('#EAEAE4');
+const _splashDummy = new Object3D();
+const _poolRaycaster = new Raycaster();
+const _poolNdc = new Vector2();
+const _poolHitWorld = new Vector3();
+const _poolUpNormal = new Vector3(0, 1, 0);
+const _poolPlane = new Plane(_poolUpNormal, 1.24);
+const POINTER_RIPPLE_COOLDOWN_MS = 120;
+const POINTER_RIPPLE_DURATION_SEC = 1.5;
+const POINTER_RIPPLE_AMPLITUDE = 0.03;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -258,17 +299,18 @@ function createCausticTexture(): CanvasTexture {
   if (ctx) {
     ctx.clearRect(0, 0, size, size);
 
-    // Very soft pale forest ambient grounding halo
+    // Soft contact shadow core + pale forest ambient grounding halo
     const shadowGrad = ctx.createRadialGradient(
       size * 0.5,
       size * 0.52,
-      size * 0.08,
+      size * 0.04,
       size * 0.5,
       size * 0.52,
       size * 0.46
     );
-    shadowGrad.addColorStop(0, 'rgba(71, 87, 76, 0.14)');
-    shadowGrad.addColorStop(0.55, 'rgba(71, 87, 76, 0.06)');
+    shadowGrad.addColorStop(0, 'rgba(71, 87, 76, 0.22)');
+    shadowGrad.addColorStop(0.42, 'rgba(71, 87, 76, 0.10)');
+    shadowGrad.addColorStop(0.75, 'rgba(71, 87, 76, 0.03)');
     shadowGrad.addColorStop(1, 'rgba(71, 87, 76, 0)');
     ctx.fillStyle = shadowGrad;
     ctx.fillRect(0, 0, size, size);
@@ -280,15 +322,15 @@ function createCausticTexture(): CanvasTexture {
       size * 0.01,
       size * 0.46,
       size * 0.48,
-      size * 0.28
+      size * 0.26
     );
-    causticGrad.addColorStop(0, 'rgba(255, 253, 246, 0.92)');
-    causticGrad.addColorStop(0.32, 'rgba(220, 236, 227, 0.65)');
-    causticGrad.addColorStop(0.68, 'rgba(164, 183, 171, 0.22)');
+    causticGrad.addColorStop(0, 'rgba(255, 253, 246, 0.86)');
+    causticGrad.addColorStop(0.32, 'rgba(220, 236, 227, 0.58)');
+    causticGrad.addColorStop(0.68, 'rgba(164, 183, 171, 0.18)');
     causticGrad.addColorStop(1, 'rgba(164, 183, 171, 0)');
     ctx.fillStyle = causticGrad;
     ctx.beginPath();
-    ctx.arc(size * 0.46, size * 0.48, size * 0.28, 0, Math.PI * 2);
+    ctx.arc(size * 0.46, size * 0.48, size * 0.26, 0, Math.PI * 2);
     ctx.fill();
   }
   const tex = new CanvasTexture(canvas);
@@ -384,14 +426,38 @@ function ProceduralStudioEnvironment() {
 interface DropMaterialProps {
   color: string;
   attenuationColor: string;
+  usePhysicalMaterial: boolean;
+  isSoftwareGl: boolean;
   materialRef?: (mat: Material | null) => void;
 }
 
 function DropMaterial({
   color,
   attenuationColor,
+  usePhysicalMaterial,
+  isSoftwareGl,
   materialRef,
 }: DropMaterialProps) {
+  // Below 768px use MeshPhysicalMaterial (much lighter on mobile GPUs while keeping bright sage glass look)
+  if (usePhysicalMaterial) {
+    return (
+      <meshPhysicalMaterial
+        ref={(mat) => materialRef?.(mat as unknown as Material | null)}
+        color={color}
+        attenuationColor={attenuationColor}
+        attenuationDistance={1.2}
+        transmission={0.95}
+        roughness={0.08}
+        thickness={0.6}
+        ior={1.33}
+        clearcoat={1}
+        clearcoatRoughness={0.04}
+        envMapIntensity={1.3}
+        transparent
+      />
+    );
+  }
+
   return (
     <MeshTransmissionMaterial
       ref={(mat) => materialRef?.(mat as unknown as Material | null)}
@@ -411,89 +477,49 @@ function DropMaterial({
       clearcoat={1}
       clearcoatRoughness={0.02}
       envMapIntensity={1.3}
-      samples={6}
-      resolution={512}
+      samples={isSoftwareGl ? 2 : 6}
+      resolution={isSoftwareGl ? 192 : 512}
       transparent
     />
   );
 }
 
-const RIPPLE_VERTEX_SHADER = `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const RIPPLE_FRAGMENT_SHADER = `
-  uniform vec3 uColor;
-  uniform float uR0;
-  uniform float uR1;
-  uniform float uR2;
-  uniform float uA0;
-  uniform float uA1;
-  uniform float uA2;
-  uniform float uHalfStrokeUv;
-  varying vec2 vUv;
-
-  float ringMask(float dist, float radius, float halfStroke) {
-    if (radius <= 0.002) return 0.0;
-    float d = abs(dist - radius);
-    return 1.0 - smoothstep(halfStroke * 0.45, halfStroke * 1.35, d);
-  }
-
-  void main() {
-    vec2 centered = vUv - vec2(0.5);
-    float dist = length(centered);
-    float a = 0.0;
-    a = max(a, ringMask(dist, uR0, uHalfStrokeUv) * uA0);
-    a = max(a, ringMask(dist, uR1, uHalfStrokeUv) * uA1);
-    a = max(a, ringMask(dist, uR2, uHalfStrokeUv) * uA2);
-    if (a <= 0.004) discard;
-    gl_FragColor = vec4(uColor, a);
-    #include <colorspace_fragment>
-  }
-`;
-
-const FINAL_CTA_BACKDROP_VERTEX = `
-  void main() {
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const FINAL_CTA_BACKDROP_FRAGMENT = `
-  uniform vec3 uColor;
-  void main() {
-    gl_FragColor = vec4(uColor, 1.0);
-    #include <colorspace_fragment>
-  }
-`;
-
 interface SceneContentProps {
   scrollRef: RefObject<ScrollState>;
+  heroPRef: RefObject<number>;
+  poolPointerHandlerRef?: PoolPointerHandlerRef;
   sectionRefs: SerenitySectionRefs;
   hoveredCategoryIdRef: RefObject<CategoryCardId | null>;
   isMobile: boolean;
+  isPhone: boolean;
+  usePhysicalMaterial: boolean;
   isSoftwareGl: boolean;
+  staticHeroOnly: boolean;
   isPaused: boolean;
-  onFinalRippleTrigger: (active: boolean) => void;
+  finalLandingRunId: number;
+  finalLandingArmed: boolean;
   onReady?: () => void;
   invalidateRef: RefObject<(() => void) | null>;
 }
 
 function SerenityDropContent({
   scrollRef,
+  heroPRef,
+  poolPointerHandlerRef,
   sectionRefs,
   hoveredCategoryIdRef,
   isMobile,
+  isPhone,
+  usePhysicalMaterial,
   isSoftwareGl,
+  staticHeroOnly,
   isPaused,
-  onFinalRippleTrigger,
+  finalLandingRunId,
+  finalLandingArmed,
   onReady,
   invalidateRef,
 }: SceneContentProps) {
-  const { invalidate } = useThree();
+  const { invalidate, camera, gl, size: canvasSize } = useThree();
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
 
@@ -515,67 +541,91 @@ function SerenityDropContent({
     () => new SphereGeometry(0.085, 24, 24),
     []
   );
+  const dropletSphereGeometry = useMemo(
+    () => new SphereGeometry(1, 14, 14),
+    []
+  );
+  const serumPoolGeometry = useMemo(
+    () => createSerumPoolGeometry(isPhone, isSoftwareGl),
+    [isPhone, isSoftwareGl]
+  );
+  const reboundColumnGeometry = useMemo(
+    () => createReboundColumnGeometry(),
+    []
+  );
+  const crownDropletSpecs = useMemo(
+    () => createCrownDropletSpecs(isPhone ? 8 : 14),
+    [isPhone]
+  );
+  const { material: serumPoolMaterial, uniforms: serumPoolUniforms } = useMemo(
+    () => createSerumPoolMaterial(isSoftwareGl),
+    [isSoftwareGl]
+  );
+  const { material: reboundColumnMaterial, pinchUniform: reboundPinchUniform } =
+    useMemo(() => createReboundColumnMaterial(isSoftwareGl), [isSoftwareGl]);
+  const crownDropletMaterial = useMemo(
+    () =>
+      new MeshPhysicalMaterial({
+        color: new Color(isSoftwareGl ? '#97B0A2' : '#CFE0D6'),
+        roughness: 0.04,
+        metalness: 0,
+        clearcoat: 1,
+        clearcoatRoughness: 0.03,
+        transmission: isSoftwareGl ? 0 : 0.92,
+        thickness: 0.35,
+        ior: 1.33,
+        attenuationColor: new Color('#7E998B'),
+        attenuationDistance: 0.8,
+        envMapIntensity: isSoftwareGl ? 0.92 : 1.35,
+        transparent: true,
+        opacity: isSoftwareGl ? 0.9 : 1.0,
+      }),
+    [isSoftwareGl]
+  );
   const stoneGradientTexture = useMemo(() => createStoneGradientTexture(), []);
   const causticTexture = useMemo(() => createCausticTexture(), []);
-
-  const rippleMaterial = useMemo(
-    () =>
-      new ShaderMaterial({
-        uniforms: {
-          uColor: { value: new Color('#A4B7AB') },
-          uR0: { value: 0 },
-          uR1: { value: 0 },
-          uR2: { value: 0 },
-          uA0: { value: 0 },
-          uA1: { value: 0 },
-          uA2: { value: 0 },
-          uHalfStrokeUv: { value: 0.005 },
-        },
-        vertexShader: RIPPLE_VERTEX_SHADER,
-        fragmentShader: RIPPLE_FRAGMENT_SHADER,
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    []
-  );
-
-  const finalCtaBackdropMaterial = useMemo(
-    () =>
-      new ShaderMaterial({
-        uniforms: {
-          uColor: { value: FINAL_CTA_SCREEN_COLOR.clone() },
-        },
-        vertexShader: FINAL_CTA_BACKDROP_VERTEX,
-        fragmentShader: FINAL_CTA_BACKDROP_FRAGMENT,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    []
-  );
 
   useEffect(() => {
     return () => {
       dropGeometry.dispose();
       specularHighlightGeometry.dispose();
+      dropletSphereGeometry.dispose();
+      reboundColumnGeometry.dispose();
       stoneGradientTexture.dispose();
       causticTexture.dispose();
-      rippleMaterial.dispose();
-      finalCtaBackdropMaterial.dispose();
     };
   }, [
     dropGeometry,
     specularHighlightGeometry,
+    dropletSphereGeometry,
+    reboundColumnGeometry,
     stoneGradientTexture,
     causticTexture,
-    rippleMaterial,
-    finalCtaBackdropMaterial,
   ]);
+
+  useEffect(() => {
+    return () => {
+      serumPoolGeometry.dispose();
+    };
+  }, [serumPoolGeometry]);
+
+  useEffect(() => {
+    return () => {
+      serumPoolMaterial.dispose();
+      reboundColumnMaterial.dispose();
+      crownDropletMaterial.dispose();
+    };
+  }, [serumPoolMaterial, reboundColumnMaterial, crownDropletMaterial]);
 
   // 3D object refs
   const mainGroupRef = useRef<Group | null>(null);
   const mainMatRef = useRef<Material | null>(null);
   const mainHighlightMatRef = useRef<MeshBasicMaterial | null>(null);
+  const reflectionGroupRef = useRef<Group | null>(null);
+  const reflectionMatRef = useRef<MeshBasicMaterial | null>(null);
+  const serumPoolMeshRef = useRef<Mesh | null>(null);
+  const crownSplashRef = useRef<InstancedMesh | null>(null);
+  const reboundColumnRef = useRef<Mesh | null>(null);
   const causticMeshRef = useRef<Mesh | null>(null);
   const causticMatRef = useRef<MeshBasicMaterial | null>(null);
 
@@ -594,17 +644,15 @@ function SerenityDropContent({
   ]);
 
   const providerRingRef = useRef<Mesh | null>(null);
-  const ripplePlaneRef = useRef<Mesh | null>(null);
 
   // Section-matched backdrop plane refs (exact hex colors, zero tone-mapping shift)
   const explorerBgRef = useRef<Mesh | null>(null);
   const categoriesBgRef = useRef<Mesh | null>(null);
   const providerBgRef = useRef<Mesh | null>(null);
   const vipBgRef = useRef<Mesh | null>(null);
-  const finalCtaBgRef = useRef<Mesh | null>(null);
+  const locationBgRef = useRef<Mesh | null>(null);
 
   // Animation state refs (zero allocations in useFrame)
-  const mountTimeRef = useRef<number>(performance.now());
   const elapsedRef = useRef<number>(0);
   const pointerTargetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const pointerCurrentRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -615,20 +663,115 @@ function SerenityDropContent({
   const smoothedMainYRef = useRef<number | null>(null);
   const smoothedMainScaleRef = useRef<number | null>(null);
 
+  // Provider ring 700ms draw-in state
+  const providerRingStartRef = useRef<number | null>(null);
+
   // One-time VIP 3-pulse trigger
   const vipPulsedRef = useRef<boolean>(false);
   const vipPulseStartRef = useRef<number | null>(null);
 
-  // Final CTA ripple trigger (uses clamped dt so slow frames never skip the 3 rings)
-  const finalRippleActiveRef = useRef<boolean>(false);
-  const finalRippleElapsedRef = useRef<number>(0);
+  // Final CTA 500ms fall-and-fade state (synced with HomePage 40% trigger)
+  const lastLandingRunIdRef = useRef<number>(finalLandingRunId);
+  const finalFallStartMsRef = useRef<number | null>(null);
+  const finalLandedRef = useRef<boolean>(!finalLandingArmed && finalLandingRunId > 0);
+
+  useEffect(() => {
+    if (finalLandingRunId > lastLandingRunIdRef.current) {
+      lastLandingRunIdRef.current = finalLandingRunId;
+      finalFallStartMsRef.current = performance.now();
+      finalLandedRef.current = false;
+      invalidate();
+    }
+  }, [finalLandingRunId, invalidate]);
+
+  useEffect(() => {
+    if (finalLandingArmed) {
+      finalFallStartMsRef.current = null;
+      finalLandedRef.current = false;
+      invalidate();
+    }
+  }, [finalLandingArmed, invalidate]);
 
   // Cached free-zone layout targets (recomputed on resize & scroll)
   const layoutVersionRef = useRef<number>(0);
 
-  // Desktop pointer tracking (max 4° tilt)
+  // Interactive pointer / tap ripple ring buffer (last 8 ripples, zero per-event allocations)
+  const ptrRippleSlotsRef = useRef<
+    Array<{ x: number; y: number; startMs: number; active: boolean }>
+  >(
+    Array.from({ length: MAX_POINTER_RIPPLES }, () => ({
+      x: 0,
+      y: 0,
+      startMs: -10000,
+      active: false,
+    }))
+  );
+  const ptrRippleNextIdxRef = useRef<number>(0);
+  const lastPtrRippleMsRef = useRef<number>(-1000);
+  const poolLayoutRef = useRef<{
+    poolY: number;
+    poolCenterZ: number;
+    visible: boolean;
+  }>({
+    poolY: isPhone ? -1.78 : -1.24,
+    poolCenterZ: isPhone ? 0.65 : 0.95,
+    visible: true,
+  });
+
+  // Register transparent-overlay pointer raycaster (disabled completely under reduced motion)
   useEffect(() => {
-    if (isMobile) {
+    if (!poolPointerHandlerRef) return;
+    if (staticHeroOnly) {
+      poolPointerHandlerRef.current = null;
+      return;
+    }
+
+    poolPointerHandlerRef.current = (ev: PoolPointerEvent) => {
+      if (isPausedRef.current || !poolLayoutRef.current.visible) return;
+      const nowMs = performance.now();
+      const cooldown = ev.isTap ? 40 : POINTER_RIPPLE_COOLDOWN_MS;
+      if (nowMs - lastPtrRippleMsRef.current < cooldown) return;
+
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      _poolNdc.set((ev.clientX / vw) * 2 - 1, -(ev.clientY / vh) * 2 + 1);
+      _poolPlane.set(_poolUpNormal, -poolLayoutRef.current.poolY);
+
+      camera.updateMatrixWorld();
+      _poolRaycaster.setFromCamera(_poolNdc, camera);
+      if (!_poolRaycaster.ray.intersectPlane(_poolPlane, _poolHitWorld)) {
+        return;
+      }
+
+      const localX = _poolHitWorld.x;
+      const localY = -(_poolHitWorld.z - poolLayoutRef.current.poolCenterZ);
+      // Stay within the 14 x 8 pool plane bounds
+      if (Math.abs(localX) > 6.8 || localY < -3.85 || localY > 3.7) {
+        return;
+      }
+
+      const slot = ptrRippleSlotsRef.current[ptrRippleNextIdxRef.current];
+      slot.x = localX;
+      slot.y = localY;
+      slot.startMs = nowMs;
+      slot.active = true;
+      ptrRippleNextIdxRef.current =
+        (ptrRippleNextIdxRef.current + 1) % MAX_POINTER_RIPPLES;
+      lastPtrRippleMsRef.current = nowMs;
+
+      if (!isSoftwareGl) {
+        invalidate();
+      }
+    };
+
+    return () => {
+      poolPointerHandlerRef.current = null;
+    };
+  }, [poolPointerHandlerRef, staticHeroOnly, camera, isSoftwareGl, invalidate]);
+
+  // Desktop pointer tracking (max 4° tilt; disabled on phone or reduced motion)
+  useEffect(() => {
+    if (isMobile || staticHeroOnly) {
       pointerTargetRef.current = { x: 0, y: 0 };
       return;
     }
@@ -638,14 +781,14 @@ function SerenityDropContent({
       const ny = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
       pointerTargetRef.current.x = MathUtils.clamp(nx, -1, 1);
       pointerTargetRef.current.y = MathUtils.clamp(ny, -1, 1);
-      if (!isPausedRef.current) {
+      if (!isPausedRef.current && !isSoftwareGl) {
         invalidate();
       }
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     return () => window.removeEventListener('pointermove', handlePointerMove);
-  }, [isMobile, invalidate]);
+  }, [isMobile, staticHeroOnly, isSoftwareGl, invalidate]);
 
   // Force recompute & redraw on resize / scroll while active
   useEffect(() => {
@@ -656,16 +799,22 @@ function SerenityDropContent({
       }
     };
     window.addEventListener('resize', handleViewportChange, { passive: true });
-    window.addEventListener('scroll', handleViewportChange, { passive: true });
+    if (!staticHeroOnly) {
+      window.addEventListener('scroll', handleViewportChange, { passive: true });
+    }
     return () => {
       window.removeEventListener('resize', handleViewportChange);
-      window.removeEventListener('scroll', handleViewportChange);
+      if (!staticHeroOnly) {
+        window.removeEventListener('scroll', handleViewportChange);
+      }
     };
-  }, [invalidate]);
+  }, [staticHeroOnly, invalidate]);
 
-  // Demand-mode animation loop — completely paused (zero timers/RAFs) when tab is hidden or story sections are off screen
+  // Demand-mode animation loop — skipped completely for staticHeroOnly (1 single frame);
+  // paused when tab is hidden or story sections are off screen;
+  // paced via WebGL2 fenceSync on software WebGL so CPU rendering never piles up frames
   useEffect(() => {
-    if (isPaused) {
+    if (isPaused || staticHeroOnly) {
       return;
     }
 
@@ -673,15 +822,44 @@ function SerenityDropContent({
     let timeoutId = 0;
     let alive = true;
 
+    const afterDraw = (cb: () => void) => {
+      const ctx = gl.getContext() as WebGL2RenderingContext | null;
+      if (!ctx || typeof ctx.fenceSync !== 'function') {
+        timeoutId = window.setTimeout(cb, 120);
+        return;
+      }
+      const sync = ctx.fenceSync(ctx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      ctx.flush();
+      const poll = () => {
+        if (!alive || isPausedRef.current) {
+          if (sync) ctx.deleteSync(sync);
+          return;
+        }
+        const status = sync
+          ? ctx.getSyncParameter(sync, ctx.SYNC_STATUS)
+          : ctx.SIGNALED;
+        if (status === ctx.UNSIGNALED) {
+          timeoutId = window.setTimeout(poll, 8);
+        } else {
+          if (sync) ctx.deleteSync(sync);
+          timeoutId = window.setTimeout(cb, 110);
+        }
+      };
+      timeoutId = window.setTimeout(poll, 8);
+    };
+
     const schedule = () => {
       if (!alive || isPausedRef.current) return;
       invalidate();
       if (isSoftwareGl) {
-        timeoutId = window.setTimeout(() => {
-          if (alive && !isPausedRef.current) {
-            rafId = requestAnimationFrame(schedule);
-          }
-        }, 70);
+        rafId = requestAnimationFrame(() => {
+          if (!alive || isPausedRef.current) return;
+          afterDraw(() => {
+            if (alive && !isPausedRef.current) {
+              rafId = requestAnimationFrame(schedule);
+            }
+          });
+        });
       } else {
         rafId = requestAnimationFrame(schedule);
       }
@@ -693,7 +871,7 @@ function SerenityDropContent({
       cancelAnimationFrame(rafId);
       window.clearTimeout(timeoutId);
     };
-  }, [invalidate, isSoftwareGl, isPaused]);
+  }, [invalidate, gl, isSoftwareGl, isPaused]);
 
   // Helper to position a backdrop plane at z = -8 matching a section's live DOM rect
   const syncSectionBackdrop = (
@@ -724,6 +902,8 @@ function SerenityDropContent({
     mesh.scale.set(planeW, planeH, 1);
   };
 
+  const crownDummy = useMemo(() => new Object3D(), []);
+
   useFrame((_, rawDelta) => {
     if (!readySignaledRef.current) {
       readySignaledRef.current = true;
@@ -731,91 +911,147 @@ function SerenityDropContent({
     }
 
     const dt = Math.min(rawDelta, 0.05);
-    elapsedRef.current += dt;
+    if (!staticHeroOnly) {
+      elapsedRef.current += dt;
+    }
     const t = elapsedRef.current;
     const nowMs = performance.now();
 
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vw = staticHeroOnly ? canvasSize.width || window.innerWidth : window.innerWidth;
+    const vh = staticHeroOnly ? canvasSize.height || window.innerHeight : window.innerHeight;
+    const aspect = vw / Math.max(1, vh);
     const { pxPerUnit } = getViewportWorldSize(vw, vh);
+
+    // Compute hero pool geometry & impact coordinates (desktop right ~65%, phone lower half cleanly below text)
+    const fovHalfTan = Math.tan(MathUtils.degToRad(CAMERA_FOV * 0.5));
+    const poolY = isPhone ? -1.78 : -1.24;
+    const poolCenterZ = isPhone ? 0.65 : 0.95;
+    const impactZ = isPhone ? 0.45 : 0.55;
+    const impactX = isPhone
+      ? 0
+      : MathUtils.clamp(0.32 * 9.2 * fovHalfTan * aspect, 0.95, 1.85);
+    const holdY = isPhone ? -1.04 : 0.24;
+    const heroDropScale = isPhone
+      ? 0.54
+      : vw >= 1280
+        ? 1.24
+        : isMobile
+          ? 0.92
+          : 1.08;
+
+    // Local pool plane coordinates of the impact point (plane rotated -PI/2 on X maps local +Y -> world -Z)
+    const impactLocalX = impactX;
+    const impactLocalY = -(impactZ - poolCenterZ);
+
+    // --- REDUCED-MOTION STILL FRAME (normal-height hero, drop resting over calm pool with 1 soft ring) ---
+    if (staticHeroOnly) {
+      const staticPitch = MathUtils.degToRad(18);
+      camera.position.set(
+        0,
+        Math.sin(staticPitch) * CAMERA_Z,
+        Math.cos(staticPitch) * CAMERA_Z
+      );
+      camera.lookAt(0, 0, 0);
+
+      if (explorerBgRef.current) explorerBgRef.current.visible = false;
+      if (categoriesBgRef.current) categoriesBgRef.current.visible = false;
+      if (providerBgRef.current) providerBgRef.current.visible = false;
+      if (vipBgRef.current) vipBgRef.current.visible = false;
+      if (locationBgRef.current) locationBgRef.current.visible = false;
+      if (causticMeshRef.current) causticMeshRef.current.visible = false;
+      if (providerRingRef.current) providerRingRef.current.visible = false;
+      if (crownSplashRef.current) crownSplashRef.current.visible = false;
+      if (reboundColumnRef.current) reboundColumnRef.current.visible = false;
+      smallGroupRefs.current.forEach((g) => {
+        if (g) g.visible = false;
+      });
+      smallCausticRefs.current.forEach((c) => {
+        if (c) c.visible = false;
+      });
+
+      if (serumPoolMeshRef.current) {
+        serumPoolMeshRef.current.visible = true;
+        serumPoolMeshRef.current.position.set(0, poolY, poolCenterZ);
+        serumPoolUniforms.uImpactCenter.value.set(impactLocalX, impactLocalY);
+        serumPoolUniforms.uRippleT.value = 0;
+        serumPoolUniforms.uIdleT.value = 0;
+        serumPoolUniforms.uIdleAmp.value = 0;
+        serumPoolUniforms.uPoolOpacity.value = 1;
+        serumPoolUniforms.uStaticRingMode.value = 1;
+        serumPoolUniforms.uHasSecRipples.value = 0;
+        serumPoolUniforms.uHasPtrRipples.value = 0;
+        for (let i = 0; i < MAX_SECONDARY_RIPPLES; i += 1) {
+          serumPoolUniforms.uSecRipples.value[i].set(0, 0, -1, 0);
+        }
+        for (let i = 0; i < MAX_POINTER_RIPPLES; i += 1) {
+          serumPoolUniforms.uPtrRipples.value[i].set(0, 0, -1, 0);
+        }
+      }
+
+      if (mainGroupRef.current) {
+        mainGroupRef.current.visible = true;
+        mainGroupRef.current.position.set(impactX, holdY, impactZ);
+        mainGroupRef.current.rotation.set(0, 0.25, 0);
+        mainGroupRef.current.scale.setScalar(heroDropScale);
+      }
+      if (mainMatRef.current) {
+        mainMatRef.current.opacity = 1;
+      }
+      if (mainHighlightMatRef.current) {
+        mainHighlightMatRef.current.opacity = 0.16;
+      }
+
+      if (reflectionGroupRef.current && reflectionMatRef.current) {
+        reflectionGroupRef.current.visible = true;
+        reflectionGroupRef.current.position.set(
+          impactX,
+          2 * poolY - holdY,
+          impactZ
+        );
+        reflectionGroupRef.current.rotation.set(0, 0.25, 0);
+        reflectionGroupRef.current.scale.set(
+          heroDropScale * 0.94,
+          -heroDropScale * 0.78,
+          heroDropScale * 0.94
+        );
+        reflectionMatRef.current.opacity = 0.22;
+      }
+      return;
+    }
+
+    // --- FULL SCROLL-DRIVEN STORY ---
+    const p = clamp01(heroPRef.current);
 
     // 1. Sync section-matched backdrop planes (exact hex colors behind transparent sections)
     syncSectionBackdrop(explorerBgRef.current, sectionRefs.explorer.current, vw, vh);
     syncSectionBackdrop(categoriesBgRef.current, sectionRefs.categories.current, vw, vh);
     syncSectionBackdrop(providerBgRef.current, sectionRefs.provider.current, vw, vh);
     syncSectionBackdrop(vipBgRef.current, sectionRefs.vip.current, vw, vh);
-    syncSectionBackdrop(finalCtaBgRef.current, sectionRefs.finalCta.current, vw, vh);
+    syncSectionBackdrop(locationBgRef.current, sectionRefs.location.current, vw, vh);
 
     // 2. Compute live free-zone targets from section DOM rects
     const computeHeroTarget = (): KeyframeTarget => {
-      if (isMobile) {
-        const stage = sectionRefs.heroMobileStage.current;
-        if (stage) {
-          const r = stage.getBoundingClientRect();
-          const cx = r.left + r.width * 0.5;
-          const cy = r.top + r.height * 0.44;
-          const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
-          return {
-            x: wx,
-            y: wy,
-            scale: clampScaleToBox(0.76, r.width, r.height, pxPerUnit, 26),
-            boxW: r.width,
-            boxH: r.height,
-            screenY: cy,
-            inView: r.bottom > 0 && r.top < vh,
-          };
-        }
-      }
+      const stickyEl = sectionRefs.heroSticky.current ?? sectionRefs.hero.current;
+      const stickyRect = stickyEl?.getBoundingClientRect();
+      const inView = stickyRect
+        ? stickyRect.bottom > -80 && stickyRect.top < vh + 80
+        : true;
+      const screenY = stickyRect
+        ? stickyRect.top + stickyRect.height * 0.5
+        : vh * 0.5;
 
-      const heroEl = sectionRefs.hero.current;
-      const textEl = sectionRefs.heroTextCol.current;
-      const rightEl = sectionRefs.heroRightCol.current;
-      const h1El = sectionRefs.heroH1.current;
-
-      if (heroEl && textEl && rightEl && h1El) {
-        const heroRect = heroEl.getBoundingClientRect();
-        const textRect = textEl.getBoundingClientRect();
-        const rightRect = rightEl.getBoundingClientRect();
-        const h1Rect = h1El.getBoundingClientRect();
-
-        const freeLeft = Math.max(rightRect.left, textRect.right + 28);
-        const freeRight = Math.max(freeLeft + 120, rightRect.right - 12);
-        const boxW = freeRight - freeLeft;
-        const boxH = Math.max(180, heroRect.height - 64);
-        const scale = clampScaleToBox(1.38, boxW, boxH, pxPerUnit, 20);
-        const halfDropPx = (DROP_NATIVE_HEIGHT * scale * pxPerUnit) * 0.5;
-
-        const cx = (freeLeft + freeRight) * 0.5;
-        // Vertically centred on the H1, clamped safely inside the hero band
-        const h1CenterY = h1Rect.top + h1Rect.height * 0.5;
-        const minCy = heroRect.top + halfDropPx + 24;
-        const maxCy = heroRect.bottom - halfDropPx - 28;
-        const cy = MathUtils.clamp(
-          h1CenterY,
-          Math.min(minCy, maxCy),
-          Math.max(minCy, maxCy)
-        );
-        const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
-
-        return {
-          x: wx,
-          y: wy,
-          scale,
-          boxW,
-          boxH,
-          screenY: cy,
-          inView: heroRect.bottom > 0 && heroRect.top < vh,
-        };
-      }
-
+      // Story hand-off position at p = 0.85..1.00 (z = 0, camera level)
+      const targetCx = isPhone ? vw * 0.5 : vw * 0.68;
+      const targetCy = isPhone ? vh * 0.62 : vh * 0.45;
+      const [wx, wy] = screenToWorldAtZ(targetCx, targetCy, vw, vh, 0);
       return {
-        x: isMobile ? 0 : 2.3,
-        y: isMobile ? 1.4 : 0.2,
-        scale: isMobile ? 0.8 : 1.3,
-        boxW: 300,
-        boxH: 300,
-        screenY: vh * 0.4,
-        inView: true,
+        x: wx,
+        y: wy,
+        scale: heroDropScale,
+        boxW: isPhone ? vw * 0.8 : vw * 0.42,
+        boxH: vh * 0.6,
+        screenY,
+        inView,
       };
     };
 
@@ -848,7 +1084,6 @@ function SerenityDropContent({
         const copyRect = copyEl.getBoundingClientRect();
         const panelRect = panelEl.getBoundingClientRect();
 
-        // Free space strictly to the LEFT of explorer panel and BELOW heading & button
         const freeLeft = copyRect.left;
         const freeRight = panelRect.left - 28;
         const freeTop = copyRect.bottom + 24;
@@ -872,7 +1107,6 @@ function SerenityDropContent({
           };
         }
 
-        // Fallback: keep small (scale 0.6) in the outer left gutter
         const gutterW = Math.max(80, copyRect.left - 16);
         const cx = Math.max(46, gutterW * 0.5);
         const cy = MathUtils.clamp(
@@ -957,7 +1191,6 @@ function SerenityDropContent({
           return { x: (idx - 1) * 2.4, y: 0.4, scale: 0.62 };
         }
         const rect = cardEl.getBoundingClientRect();
-        // Float strictly inside the 180px empty band above each card
         const bandTop = Math.max(headerBottom + 14, rect.top - 172);
         const bandBottom = rect.top - 16;
         const bandH = Math.max(90, bandBottom - bandTop);
@@ -1060,7 +1293,7 @@ function SerenityDropContent({
           return {
             x: wx,
             y: wy,
-            scale: clampScaleToBox(0.55, r.width, r.height, pxPerUnit, 14),
+            scale: clampScaleToBox(0.7, r.width, r.height, pxPerUnit, 14),
             boxW: r.width,
             boxH: r.height,
             screenY: cy,
@@ -1070,100 +1303,99 @@ function SerenityDropContent({
       }
 
       const secEl = sectionRefs.vip.current;
+      const headingEl = sectionRefs.vipHeading.current ?? sectionRefs.vipHeader.current;
       const cardsEl = sectionRefs.vipCards.current;
-      const desktopStageEl = sectionRefs.vipDesktopStage.current;
 
-      if (secEl && cardsEl) {
+      if (secEl && headingEl && cardsEl) {
         const secRect = secEl.getBoundingClientRect();
+        const headingRect = headingEl.getBoundingClientRect();
         const cardsRect = cardsEl.getBoundingClientRect();
-        const rightMarginW = vw - cardsRect.right - 20;
 
-        // Place in right margin if generous room exists (wide monitors), else above the 3 tier cards
-        if (rightMarginW >= 220) {
-          const cx = cardsRect.right + rightMarginW * 0.5;
-          const cy = cardsRect.top + cardsRect.height * 0.5;
-          const scale = clampScaleToBox(
-            0.92,
-            rightMarginW,
-            cardsRect.height,
-            pxPerUnit,
-            20
-          );
-          const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
-          return {
-            x: wx,
-            y: wy,
-            scale,
-            boxW: rightMarginW,
-            boxH: cardsRect.height,
-            screenY: cy,
-            inView: secRect.bottom > 0 && secRect.top < vh,
-          };
-        }
+        const CLEAR_PX = 48;
+        const availRightPx = vw - headingRect.right - CLEAR_PX * 2;
+        const availVertPx = cardsRect.top - secRect.top - CLEAR_PX * 2;
+        const maxScaleW =
+          availRightPx > 0
+            ? availRightPx / (DROP_NATIVE_WIDTH * pxPerUnit)
+            : 0.45;
+        const maxScaleH =
+          availVertPx > 0
+            ? availVertPx / (DROP_NATIVE_HEIGHT * pxPerUnit)
+            : 0.7;
+        const scale = Math.max(0.35, Math.min(0.7, maxScaleW, maxScaleH));
 
-        if (desktopStageEl) {
-          const stageRect = desktopStageEl.getBoundingClientRect();
-          const cx = stageRect.left + stageRect.width * 0.5;
-          const cy = stageRect.top + stageRect.height * 0.44;
-          const scale = clampScaleToBox(
-            0.78,
-            stageRect.width,
-            stageRect.height,
-            pxPerUnit,
-            24
-          );
-          const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
-          return {
-            x: wx,
-            y: wy,
-            scale,
-            boxW: stageRect.width,
-            boxH: stageRect.height,
-            screenY: cy,
-            inView: secRect.bottom > 0 && secRect.top < vh,
-          };
-        }
-      }
+        const halfW = (DROP_NATIVE_WIDTH * scale * pxPerUnit) * 0.5;
+        const halfH = (DROP_NATIVE_HEIGHT * scale * pxPerUnit) * 0.5;
 
-      return {
-        x: 0,
-        y: 0.4,
-        scale: 0.85,
-        boxW: 300,
-        boxH: 160,
-        screenY: vh * 4,
-        inView: false,
-      };
-    };
+        const minCx = headingRect.right + CLEAR_PX + halfW;
+        const maxCxContainer = Math.min(vw - CLEAR_PX, cardsRect.right) - halfW;
+        const maxCxViewport = vw - CLEAR_PX - halfW;
+        const cx =
+          maxCxContainer >= minCx
+            ? minCx + Math.min(48, (maxCxContainer - minCx) * 0.5)
+            : Math.min(minCx, maxCxViewport);
 
-    const computeFinalCtaTarget = (): KeyframeTarget => {
-      const stageEl = sectionRefs.finalStage.current;
-      const secEl = sectionRefs.finalCta.current;
+        const headingCenterY = headingRect.top + headingRect.height * 0.5;
+        const minCy = secRect.top + CLEAR_PX + halfH;
+        const maxCy = cardsRect.top - CLEAR_PX - halfH;
+        const cy =
+          maxCy >= minCy
+            ? MathUtils.clamp(headingCenterY, minCy, maxCy)
+            : headingCenterY;
 
-      if (stageEl && secEl) {
-        const r = stageEl.getBoundingClientRect();
-        const secRect = secEl.getBoundingClientRect();
-        const cx = r.left + r.width * 0.5;
-        const cy = r.top + r.height * 0.5;
         const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
-        const desired = isMobile ? 0.55 : 0.82;
         return {
           x: wx,
           y: wy,
-          scale: clampScaleToBox(desired, r.width, r.height, pxPerUnit, 14),
-          boxW: r.width,
-          boxH: r.height,
+          scale,
+          boxW: Math.max(120, vw - headingRect.right),
+          boxH: Math.max(120, cardsRect.top - secRect.top),
           screenY: cy,
           inView: secRect.bottom > 0 && secRect.top < vh,
         };
       }
 
       return {
+        x: 2.2,
+        y: 0.4,
+        scale: 0.7,
+        boxW: 260,
+        boxH: 180,
+        screenY: vh * 4,
+        inView: false,
+      };
+    };
+
+    const computeFinalCtaTarget = (): KeyframeTarget => {
+      const approachEl = sectionRefs.finalApproachStage.current;
+      const finalSecEl = sectionRefs.finalCta.current;
+
+      if (approachEl && finalSecEl) {
+        const r = approachEl.getBoundingClientRect();
+        const finalRect = finalSecEl.getBoundingClientRect();
+        const cx = r.left + r.width * 0.5;
+        const cy = r.top + r.height * 0.46;
+        const [wx, wy] = screenToWorldAtZ(cx, cy, vw, vh, 0);
+        const desired = isMobile ? 0.68 : 0.96;
+        return {
+          x: wx,
+          y: wy,
+          scale: clampScaleToBox(desired, r.width, r.height, pxPerUnit, 12),
+          boxW: r.width,
+          boxH: r.height,
+          screenY: cy,
+          inView:
+            (r.bottom > 0 && r.top < vh) ||
+            (finalRect.bottom > 0 && finalRect.top < vh),
+        };
+      }
+
+      return {
         x: 0,
         y: 0.3,
-        scale: isMobile ? 0.55 : 0.8,
+        scale: isMobile ? 0.65 : 0.92,
         boxW: 260,
-        boxH: 150,
+        boxH: 180,
         screenY: vh * 5,
         inView: false,
       };
@@ -1178,7 +1410,6 @@ function SerenityDropContent({
     const finalTarget = computeFinalCtaTarget();
 
     // 3. Determine active keyframe weights from live viewport positions
-    // Each stage gets dominance 1 when its center is inside the viewport, smoothly handing off
     const stageScore = (target: KeyframeTarget): number => {
       const dist = Math.abs(target.screenY - vh * 0.48);
       const norm = 1 - dist / (vh * 0.82);
@@ -1208,7 +1439,6 @@ function SerenityDropContent({
         weights[i] = rawScores[i] / totalScore;
       }
     } else {
-      // Between solid intermediate sections: pick the nearest stage vertically
       const targets = [
         heroTarget,
         explorerTarget,
@@ -1236,21 +1466,28 @@ function SerenityDropContent({
     const wVip = weights[4];
     const wFinal = weights[5];
 
-    // 4. Arrival drop-in & squash spring (Hero load only)
-    const ageSec = (nowMs - mountTimeRef.current) / 1000;
-    let arrivalOffsetY = 0;
-    let arrivalSquashY = 1;
-    let arrivalSquashXZ = 1;
-    if (ageSec < 0.72) {
-      const fallT = clamp01(ageSec / 0.72);
-      const easeIn = fallT * fallT * fallT;
-      arrivalOffsetY = lerp(2.2, 0, easeIn);
-    } else if (ageSec < 1.65) {
-      const impactSec = ageSec - 0.72;
-      const osc = Math.exp(-6.5 * impactSec) * Math.cos(14 * impactSec);
-      arrivalSquashY = 1 - 0.14 * osc;
-      arrivalSquashXZ = 1 + 0.07 * osc;
-    }
+    // Determine whether the sticky hero pool sequence is actively driving the scene
+    const heroOuterRect = sectionRefs.hero.current?.getBoundingClientRect();
+    const heroInView = heroOuterRect
+      ? heroOuterRect.bottom > -80 && heroOuterRect.top < vh + 80
+      : false;
+    const heroSeqActive = heroInView && p < 0.995;
+
+    // 4. Camera pitch: looks down ~18° during hero, tilts +4° on fall (desktop only), levels to 0° by p = 0.98
+    const basePitch = MathUtils.degToRad(18);
+    const fallTilt = isPhone
+      ? 0
+      : MathUtils.degToRad(4) *
+        smoothstep(0.12, 0.4, p) *
+        (1 - smoothstep(0.76, 0.94, p));
+    const heroCamWeight = heroSeqActive ? 1 - smoothstep(0.84, 0.98, p) : 0;
+    const camPitch = (basePitch + fallTilt) * heroCamWeight;
+    camera.position.set(
+      0,
+      Math.sin(camPitch) * CAMERA_Z,
+      Math.cos(camPitch) * CAMERA_Z
+    );
+    camera.lookAt(0, 0, 0);
 
     // 5. Smooth pointer tilt (desktop only, max 4 deg)
     const tiltFactor = 1 - Math.exp(-8 * dt);
@@ -1273,7 +1510,167 @@ function SerenityDropContent({
     const wobbleX = 1 + Math.sin(t * 1.4) * 0.012;
     const wobbleZ = 1 - Math.sin(t * 1.4) * 0.012;
 
-    // 7. VIP one-time 3-pulse trigger when VIP is active
+    // 7. Serum Pool, Crown Splash & Rebound Column (only while hero container is in view & p < 0.99)
+    const poolOpacity = heroSeqActive ? 1 - smoothstep(0.85, 0.97, p) : 0;
+    const showPool = heroSeqActive && poolOpacity > 0.005;
+    poolLayoutRef.current.poolY = poolY;
+    poolLayoutRef.current.poolCenterZ = poolCenterZ;
+    poolLayoutRef.current.visible = showPool;
+
+    if (serumPoolMeshRef.current) {
+      serumPoolMeshRef.current.visible = showPool;
+      if (showPool) {
+        serumPoolMeshRef.current.position.set(0, poolY, poolCenterZ);
+        serumPoolUniforms.uImpactCenter.value.set(impactLocalX, impactLocalY);
+        serumPoolUniforms.uIdleT.value = t;
+        serumPoolUniforms.uIdleAmp.value = 0.004;
+        serumPoolUniforms.uPoolOpacity.value = poolOpacity;
+        serumPoolUniforms.uStaticRingMode.value = 0;
+
+        // Primary ripple: t = 0 at p = 0.40, rising to ~5.0 by p = 0.85
+        const rippleT = p > 0.4 ? ((p - 0.4) / 0.45) * 5.0 : 0;
+        serumPoolUniforms.uRippleT.value = rippleT;
+
+        // Secondary ripples: 0..N-1 from crown droplets landing, last slot from rebound collapse
+        const distScale = isPhone ? 0.72 : 1.0;
+        const heightScale = isPhone ? 0.75 : 1.0;
+        const dropCount = crownDropletSpecs.length;
+        let anyCrownVisible = false;
+        let anySecRippleActive = false;
+
+        for (let i = 0; i < MAX_SECONDARY_RIPPLES; i += 1) {
+          if (i < dropCount) {
+            const spec = crownDropletSpecs[i];
+            const landP = spec.launchP + spec.durationP;
+            const flightU = (p - spec.launchP) / spec.durationP;
+
+            if (flightU > 0 && flightU < 1) {
+              anyCrownVisible = true;
+              const dist = lerp(spec.startDist, spec.landDist, flightU) * distScale;
+              const arcH = 4 * spec.peakHeight * heightScale * flightU * (1 - flightU);
+              const dx = Math.cos(spec.angle) * dist;
+              const dz = Math.sin(spec.angle) * dist;
+              const env =
+                smoothstep(0, 0.08, flightU) * smoothstep(1, 0.88, flightU);
+              const r = spec.radius * env;
+              const stretch = 1 + 0.28 * Math.abs(1 - 2 * flightU);
+
+              crownDummy.position.set(
+                impactX + dx,
+                poolY + 0.02 + arcH,
+                impactZ + dz
+              );
+              crownDummy.rotation.set(0, -spec.angle, 0);
+              crownDummy.scale.set(r, r * stretch, r);
+              crownDummy.updateMatrix();
+              crownSplashRef.current?.setMatrixAt(i, crownDummy.matrix);
+            } else {
+              crownDummy.position.set(impactX, poolY - 5, impactZ);
+              crownDummy.scale.setScalar(0.0001);
+              crownDummy.updateMatrix();
+              crownSplashRef.current?.setMatrixAt(i, crownDummy.matrix);
+            }
+
+            if (p > landP) {
+              anySecRippleActive = true;
+              const secAge = ((p - landP) / 0.45) * 5.0;
+              const landDistScaled = spec.landDist * distScale;
+              const landLocalX = impactX + Math.cos(spec.angle) * landDistScaled;
+              const landLocalY = -(
+                impactZ +
+                Math.sin(spec.angle) * landDistScaled -
+                poolCenterZ
+              );
+              serumPoolUniforms.uSecRipples.value[i].set(
+                landLocalX,
+                landLocalY,
+                secAge,
+                0.028
+              );
+            } else {
+              serumPoolUniforms.uSecRipples.value[i].set(0, 0, -1, 0);
+            }
+          } else if (i === MAX_SECONDARY_RIPPLES - 1) {
+            // Rebound column collapse secondary ripple at center (starts p = 0.595)
+            if (p > 0.595) {
+              anySecRippleActive = true;
+              const collapseAge = ((p - 0.595) / 0.45) * 5.0;
+              serumPoolUniforms.uSecRipples.value[i].set(
+                impactLocalX,
+                impactLocalY,
+                collapseAge,
+                0.044
+              );
+            } else {
+              serumPoolUniforms.uSecRipples.value[i].set(0, 0, -1, 0);
+            }
+          } else {
+            serumPoolUniforms.uSecRipples.value[i].set(0, 0, -1, 0);
+          }
+        }
+        serumPoolUniforms.uHasSecRipples.value = anySecRippleActive ? 1 : 0;
+
+        // Interactive pointer / tap ripples (last 8, amplitude 0.03, k = 14, decays in 1.5s)
+        let anyPtrRippleActive = false;
+        for (let i = 0; i < MAX_POINTER_RIPPLES; i += 1) {
+          const slot = ptrRippleSlotsRef.current[i];
+          if (slot.active) {
+            const ageSec = (nowMs - slot.startMs) * 0.001;
+            if (ageSec >= 0 && ageSec < POINTER_RIPPLE_DURATION_SEC) {
+              anyPtrRippleActive = true;
+              serumPoolUniforms.uPtrRipples.value[i].set(
+                slot.x,
+                slot.y,
+                Math.max(0.002, ageSec),
+                POINTER_RIPPLE_AMPLITUDE
+              );
+            } else {
+              slot.active = false;
+              serumPoolUniforms.uPtrRipples.value[i].set(0, 0, -1, 0);
+            }
+          } else {
+            serumPoolUniforms.uPtrRipples.value[i].set(0, 0, -1, 0);
+          }
+        }
+        serumPoolUniforms.uHasPtrRipples.value = anyPtrRippleActive ? 1 : 0;
+
+        if (crownSplashRef.current) {
+          crownSplashRef.current.visible = anyCrownVisible;
+          if (anyCrownVisible) {
+            crownSplashRef.current.instanceMatrix.needsUpdate = true;
+          }
+        }
+      } else if (crownSplashRef.current) {
+        crownSplashRef.current.visible = false;
+      }
+    }
+
+    // Rebound serum column (p = 0.48 -> 0.63): rises 0 -> 0.9, narrows at top, collapses back into pool
+    const colPeakH = isPhone ? 0.72 : 1.0; // geometry height is 0.90 -> 0.90 on desktop, 0.65 on phone
+    const colRadial = isPhone ? 0.78 : 1.0;
+    if (reboundColumnRef.current) {
+      const colVisible = showPool && p >= 0.478 && p <= 0.635;
+      reboundColumnRef.current.visible = colVisible;
+      if (colVisible) {
+        let hFactor = 0;
+        if (p < 0.56) {
+          const growU = clamp01((p - 0.48) / 0.08);
+          hFactor = Math.sin(growU * Math.PI * 0.5);
+        } else {
+          const collapseU = clamp01((p - 0.56) / 0.07);
+          hFactor = lerp(1, 0, collapseU * collapseU);
+        }
+        reboundPinchUniform.value = smoothstep(0.52, 0.595, p);
+        reboundColumnRef.current.position.set(impactX, poolY - 0.02, impactZ);
+        reboundColumnRef.current.scale.set(
+          colRadial,
+          Math.max(0.001, hFactor * colPeakH),
+          colRadial
+        );
+      }
+    }
+
+    // 8. VIP one-time 3-pulse trigger when VIP is active
     const s = scrollRef.current;
     if (!vipPulsedRef.current && (wVip > 0.65 || s.vip >= 0.45)) {
       vipPulsedRef.current = true;
@@ -1283,8 +1680,8 @@ function SerenityDropContent({
     let vipPulseScale = 1;
     if (vipPulseStartRef.current !== null) {
       const elapsedMs = nowMs - vipPulseStartRef.current;
-      for (let p = 0; p < 3; p += 1) {
-        const start = p * 500;
+      for (let pulseIdx = 0; pulseIdx < 3; pulseIdx += 1) {
+        const start = pulseIdx * 500;
         const end = start + 300;
         if (elapsedMs >= start && elapsedMs <= end) {
           const u = (elapsedMs - start) / 300;
@@ -1297,31 +1694,37 @@ function SerenityDropContent({
       }
     }
 
-    // 8. Final CTA fall & ripple trigger (centered strictly inside finalStage above H2)
-    const finalStageEl = sectionRefs.finalStage.current;
-    const finalStageRect = finalStageEl?.getBoundingClientRect();
-    // Progress 0 as stage enters bottom of screen -> 1 as stage reaches upper-middle
-    const finalStageProgress = finalStageRect
-      ? clamp01((vh - finalStageRect.top) / Math.max(1, vh * 0.62))
-      : s.finalCta;
-
-    const finalFallProgress = smoothstep(0.18, 0.56, finalStageProgress);
-    const finalDisappear = smoothstep(0.54, 0.66, finalStageProgress);
-
-    if (finalStageProgress >= 0.56 && !finalRippleActiveRef.current) {
-      finalRippleActiveRef.current = true;
-      finalRippleElapsedRef.current = 0;
-      onFinalRippleTrigger(true);
-    } else if (finalStageProgress < 0.35 && finalRippleActiveRef.current) {
-      finalRippleActiveRef.current = false;
-      finalRippleElapsedRef.current = 0;
-      onFinalRippleTrigger(false);
+    // 9. Final CTA 500ms drop fall toward band top edge (scale 1 -> 0.6, opacity 1 -> 0)
+    let finalFallT = 0;
+    let finalScaleMult = 1;
+    let finalOpacityMult = 1;
+    if (finalLandedRef.current) {
+      finalFallT = 1;
+      finalScaleMult = 0.6;
+      finalOpacityMult = 0;
+    } else if (finalFallStartMsRef.current !== null) {
+      const fallElapsedMs = nowMs - finalFallStartMsRef.current;
+      const fp = clamp01(fallElapsedMs / 500);
+      finalFallT = fp * fp;
+      finalScaleMult = lerp(1, 0.6, fp);
+      finalOpacityMult = lerp(1, 0, fp);
+      if (fp >= 1) {
+        finalLandedRef.current = true;
+      }
     }
 
-    // 9. Weighted main drop target position & scale
-    // During Final CTA fall, drop descends gently into exact finalTarget.y from slightly above
-    const finalDropOffset = lerp(0.32, 0, finalFallProgress);
-    const finalYWithFall = finalTarget.y + finalDropOffset;
+    // 10. Compute story drop position & scale (for Explorer..Final CTA and Hero hand-off)
+    const finalSecEl = sectionRefs.finalCta.current;
+    const finalBandTopY = finalSecEl
+      ? screenToWorldAtZ(
+          vw * 0.5,
+          finalSecEl.getBoundingClientRect().top + 6,
+          vw,
+          vh,
+          0
+        )[1]
+      : finalTarget.y - 0.65;
+    const finalYWithFall = lerp(finalTarget.y, finalBandTopY, finalFallT);
 
     const targetMainX =
       heroTarget.x * wHero +
@@ -1347,12 +1750,13 @@ function SerenityDropContent({
       vipTarget.scale * wVip +
       finalTarget.scale * wFinal;
 
-    // Smooth X/Y/scale tightly so drop never lags over text during fast scroll
     if (
       smoothedMainXRef.current === null ||
       smoothedMainYRef.current === null ||
-      smoothedMainScaleRef.current === null
+      smoothedMainScaleRef.current === null ||
+      (heroSeqActive && p < 0.85)
     ) {
+      // Snap story smoothing to heroTarget while hero sequence owns the drop so hand-off at p = 0.85 has zero jump
       smoothedMainXRef.current = targetMainX;
       smoothedMainYRef.current = targetMainY;
       smoothedMainScaleRef.current = targetMainScale;
@@ -1381,27 +1785,123 @@ function SerenityDropContent({
     const mainY = smoothedMainYRef.current;
     const mainScale = smoothedMainScaleRef.current;
 
-    // Split into 3 category drops ONLY while Categories is active (prevents stray drops overlapping Explorer/Provider)
     const effectiveSplit = smoothstep(0.28, 0.72, wCategories);
     const mainFadeForSplit = 1 - effectiveSplit;
-    const mainFadeForFinal = 1 - finalDisappear * wFinal;
-    const mainOpacity = clamp01(mainFadeForSplit * mainFadeForFinal);
-    const finalMainScale =
+    const mainFadeForFinal = lerp(1, finalOpacityMult, wFinal);
+    let mainOpacity = clamp01(mainFadeForSplit * mainFadeForFinal);
+    let finalMainScale =
       mainScale *
       lerp(1, 0.65, effectiveSplit) *
       vipPulseScale *
-      lerp(1, 0.18, finalDisappear * wFinal);
+      lerp(1, finalScaleMult, wFinal);
 
-    const dropYPos = mainY + idleBobY + arrivalOffsetY * wHero;
+    let dropXPos = mainX;
+    let dropYPos = mainY + idleBobY * lerp(1, 0, finalFallT * wFinal);
+    let dropZPos = 0;
+    let dropScaleX = finalMainScale * wobbleX;
+    let dropScaleY = finalMainScale;
+    let dropScaleZ = finalMainScale * wobbleZ;
+    let dropRotY = idleRotY + tiltRotY;
+    let dropVisible = mainOpacity > 0.02;
+    let reflectionOpacity = 0;
+    let causticAllowed = 1;
+
+    // 11. Override main drop with the 6-phase scroll-driven hero serum sequence for p < 0.85
+    if (heroSeqActive && p < 0.86) {
+      causticAllowed = 0;
+      const impactY = poolY + 0.16 * heroDropScale;
+      const columnTipY = poolY + 0.9 * colPeakH;
+
+      if (p <= 0.12) {
+        // Phase 1: HOLD
+        dropXPos = impactX;
+        dropYPos = holdY + idleBobY;
+        dropZPos = impactZ;
+        dropScaleX = heroDropScale * wobbleX;
+        dropScaleY = heroDropScale;
+        dropScaleZ = heroDropScale * wobbleZ;
+        dropVisible = true;
+        mainOpacity = 1;
+        reflectionOpacity = 0.24;
+      } else if (p <= 0.4) {
+        // Phase 2: FALL (ease-in quad + stretch y: 1->1.12, xz: 1->0.94)
+        const fallU = (p - 0.12) / 0.28;
+        const fallEase = fallU * fallU;
+        const stretchY = lerp(1, 1.12, fallEase);
+        const stretchXZ = lerp(1, 0.94, fallEase);
+
+        dropXPos = impactX;
+        dropYPos = lerp(holdY, impactY, fallEase) + idleBobY * (1 - fallU);
+        dropZPos = impactZ;
+        dropScaleX = heroDropScale * stretchXZ;
+        dropScaleY = heroDropScale * stretchY;
+        dropScaleZ = heroDropScale * stretchXZ;
+        dropVisible = true;
+        mainOpacity = 1;
+        reflectionOpacity = lerp(0.24, 0.12, fallEase);
+      } else if (p < 0.55) {
+        // Phase 3: IMPACT — drop sinks and scales to 0 within 0.03 of p
+        const sinkU = clamp01((p - 0.4) / 0.03);
+        const sFactor = 1 - sinkU * sinkU;
+        dropXPos = impactX;
+        dropYPos = lerp(impactY, poolY - 0.22, sinkU);
+        dropZPos = impactZ;
+        dropScaleX = heroDropScale * 0.94 * sFactor;
+        dropScaleY = heroDropScale * 1.12 * sFactor;
+        dropScaleZ = heroDropScale * 0.94 * sFactor;
+        dropVisible = sFactor > 0.02;
+        mainOpacity = sFactor;
+        reflectionOpacity = 0;
+      } else if (p <= 0.62) {
+        // Phase 4 (tail): NEW DROP PINCHES OFF at tip of rebound column
+        const pinchU = smoothstep(0.55, 0.62, p);
+        const pinchScale = lerp(0.08, 0.44, pinchU) * heroDropScale;
+        const stretchY = lerp(1.18, 1.04, pinchU);
+        const stretchXZ = lerp(0.88, 0.98, pinchU);
+
+        dropXPos = impactX;
+        dropYPos = lerp(columnTipY - 0.06, columnTipY + 0.14, pinchU);
+        dropZPos = impactZ;
+        dropScaleX = pinchScale * stretchXZ;
+        dropScaleY = pinchScale * stretchY;
+        dropScaleZ = pinchScale * stretchXZ;
+        dropVisible = pinchU > 0.02;
+        mainOpacity = smoothstep(0.55, 0.575, p);
+        reflectionOpacity = 0.14 * pinchU;
+      } else {
+        // Phase 5: RISE (p = 0.62 -> 0.85) — new drop floats up & right, turning, growing to full size at heroTarget
+        const riseU = smoothstep(0.62, 0.85, p);
+        const startY = columnTipY + 0.14;
+        const startScale = 0.44 * heroDropScale;
+        const curScale = lerp(startScale, heroTarget.scale, riseU);
+        const stretchY = lerp(1.04, 1.0, riseU);
+        const stretchXZ = lerp(0.98, 1.0, riseU);
+
+        dropXPos = lerp(impactX, heroTarget.x, riseU);
+        dropYPos = lerp(startY, heroTarget.y, riseU) + idleBobY * riseU;
+        dropZPos = lerp(impactZ, 0, riseU);
+        dropScaleX = curScale * stretchXZ * wobbleX;
+        dropScaleY = curScale * stretchY;
+        dropScaleZ = curScale * stretchXZ * wobbleZ;
+        dropRotY = idleRotY + riseU * Math.PI * 0.9 + tiltRotY * riseU;
+        dropVisible = true;
+        mainOpacity = 1;
+        reflectionOpacity = 0.14 * (1 - smoothstep(0.62, 0.78, p));
+      }
+    } else if (heroSeqActive) {
+      // Phase 6: HAND-OFF (p = 0.86 -> 1.00) — drop smoothly owned by heroTarget -> Explorer
+      causticAllowed = smoothstep(0.87, 0.97, p);
+      dropRotY = idleRotY + Math.PI * 0.9 + tiltRotY;
+    }
 
     if (mainGroupRef.current) {
-      mainGroupRef.current.visible = mainOpacity > 0.02;
-      mainGroupRef.current.position.set(mainX, dropYPos, 0);
-      mainGroupRef.current.rotation.set(tiltRotX, idleRotY + tiltRotY, 0);
+      mainGroupRef.current.visible = dropVisible;
+      mainGroupRef.current.position.set(dropXPos, dropYPos, dropZPos);
+      mainGroupRef.current.rotation.set(tiltRotX * causticAllowed, dropRotY, 0);
       mainGroupRef.current.scale.set(
-        finalMainScale * wobbleX * arrivalSquashXZ,
-        finalMainScale * arrivalSquashY,
-        finalMainScale * wobbleZ * arrivalSquashXZ
+        Math.max(0.0001, dropScaleX),
+        Math.max(0.0001, dropScaleY),
+        Math.max(0.0001, dropScaleZ)
       );
     }
 
@@ -1412,25 +1912,45 @@ function SerenityDropContent({
       mainHighlightMatRef.current.opacity = 0.16 * mainOpacity;
     }
 
-    // 10. Luminous soft caustic beneath the main drop (visible on light sections, fades on dark Final CTA)
+    // Mirrored reflection of drop in the serum pool
+    if (reflectionGroupRef.current && reflectionMatRef.current) {
+      const showRefl = showPool && dropVisible && reflectionOpacity > 0.01;
+      reflectionGroupRef.current.visible = showRefl;
+      if (showRefl) {
+        reflectionGroupRef.current.position.set(
+          dropXPos,
+          2 * poolY - dropYPos,
+          dropZPos
+        );
+        reflectionGroupRef.current.rotation.set(0, dropRotY, 0);
+        reflectionGroupRef.current.scale.set(
+          Math.max(0.0001, dropScaleX * 0.94),
+          -Math.max(0.0001, dropScaleY * 0.78),
+          Math.max(0.0001, dropScaleZ * 0.94)
+        );
+        reflectionMatRef.current.opacity = reflectionOpacity * poolOpacity;
+      }
+    }
+
+    // 12. Soft contact shadow & luminous caustic beneath the main drop (active once pool hands off)
+    const causticOffsetY = (isMobile ? 0.6 : 0.68) * finalMainScale;
     if (causticMeshRef.current && causticMatRef.current) {
-      const causticStrength = clamp01(mainOpacity * (1 - wFinal));
+      const causticStrength = clamp01(mainOpacity * causticAllowed);
       causticMeshRef.current.visible = causticStrength > 0.02;
-      const causticOffsetY = (isMobile ? 0.6 : 0.68) * finalMainScale;
       causticMeshRef.current.position.set(
-        mainX - 0.03 * finalMainScale,
-        dropYPos - causticOffsetY,
+        mainX - 0.02 * finalMainScale,
+        mainY - causticOffsetY,
         -0.4
       );
       causticMeshRef.current.scale.set(
-        1.35 * finalMainScale,
-        0.42 * finalMainScale,
+        1.42 * finalMainScale,
+        0.44 * finalMainScale,
         1
       );
-      causticMatRef.current.opacity = (isMobile ? 0.62 : 0.78) * causticStrength;
+      causticMatRef.current.opacity = (isMobile ? 0.68 : 0.84) * causticStrength;
     }
 
-    // 11. Three category-tinted drops (strictly inside the 180px empty band above cards on desktop, or 140px stage on mobile)
+    // 13. Three category-tinted drops
     const hoveredId = hoveredCategoryIdRef.current;
     CATEGORY_ORDER.forEach((catId, index) => {
       const group = smallGroupRefs.current[index];
@@ -1491,79 +2011,51 @@ function SerenityDropContent({
       }
     });
 
-    // 12. Provider thin forest ring (#47574C), clamped strictly inside the empty Provider stage
+    // 14. Provider thin forest ring (#47574C): faces camera every frame and draws in (0 -> 1, 700ms) on section entry
     if (providerRingRef.current) {
-      const ringVisibility = smoothstep(0.25, 0.75, wProvider);
-      providerRingRef.current.visible = ringVisibility > 0.02;
-      if (ringVisibility > 0.02) {
+      const providerEl = sectionRefs.provider.current;
+      const providerRect = providerEl?.getBoundingClientRect();
+      const providerEntered = Boolean(
+        providerRect &&
+          providerRect.top < vh * 0.88 &&
+          providerRect.bottom > vh * 0.12
+      );
+      const providerExited = Boolean(
+        !providerRect || providerRect.bottom <= 0 || providerRect.top >= vh
+      );
+
+      if (providerExited) {
+        providerRingStartRef.current = null;
+      } else if (providerEntered && providerRingStartRef.current === null) {
+        providerRingStartRef.current = nowMs;
+      }
+
+      let drawInScale = 0;
+      if (providerRingStartRef.current !== null) {
+        const drawP = clamp01((nowMs - providerRingStartRef.current) / 700);
+        drawInScale = 1 - Math.pow(1 - drawP, 3);
+      }
+
+      const sectionPresence = smoothstep(0.2, 0.55, wProvider);
+      const ringFactor = drawInScale * sectionPresence;
+
+      providerRingRef.current.visible = ringFactor > 0.01;
+      if (ringFactor > 0.01) {
         const maxRingDiameterPx =
           Math.min(providerTarget.boxW, providerTarget.boxH) - 18;
         const maxRingScale = Math.max(
           0.35,
           maxRingDiameterPx / (2.0 * 0.92 * pxPerUnit)
         );
-        const desiredRingScale = isMobile ? 0.56 : 1.08;
+        const desiredRingScale = providerTarget.scale * 1.04;
         const clampedRingScale =
-          Math.min(desiredRingScale, maxRingScale) * ringVisibility;
+          Math.min(desiredRingScale, maxRingScale) * ringFactor;
 
         providerRingRef.current.position.set(mainX, dropYPos, -0.15);
-        providerRingRef.current.scale.setScalar(Math.max(0.001, clampedRingScale));
-        providerRingRef.current.rotation.set(
-          0.18 + tiltRotX * 0.5,
-          t * 0.12 + tiltRotY * 0.5,
-          0
+        providerRingRef.current.scale.setScalar(
+          Math.max(0.001, clampedRingScale)
         );
-      }
-    }
-
-    // 13. Final CTA 3 crisp 2px sage ripple rings (opacity 0.8 -> 0), centred strictly at finalTarget (above H2)
-    if (ripplePlaneRef.current) {
-      const isRippling = finalRippleActiveRef.current && wFinal > 0.15;
-
-      if (!isRippling) {
-        ripplePlaneRef.current.visible = false;
-      } else {
-        finalRippleElapsedRef.current += dt;
-        const rippleElapsedMs = finalRippleElapsedRef.current * 1000;
-        const ringDurationMs = 1750;
-        const staggerMs = 300;
-        const totalDurationMs = ringDurationMs + staggerMs * 2;
-
-        if (rippleElapsedMs > totalDurationMs) {
-          ripplePlaneRef.current.visible = false;
-        } else {
-          // Constrain ripple diameter strictly inside the reserved stage ABOVE the H2 so rings never touch H2
-          const maxDiameterPx = Math.max(
-            96,
-            Math.min(vw * 0.72, finalTarget.boxH - 12)
-          );
-          const planeWorldSize = maxDiameterPx / pxPerUnit;
-
-          ripplePlaneRef.current.visible = true;
-          ripplePlaneRef.current.position.set(finalTarget.x, finalTarget.y, 0.2);
-          ripplePlaneRef.current.scale.set(planeWorldSize, planeWorldSize, 1);
-
-          // Exact 2px stroke width in UV space (half-stroke = 1px / maxDiameterPx)
-          rippleMaterial.uniforms.uHalfStrokeUv.value = 1.0 / maxDiameterPx;
-
-          const rUniforms = ['uR0', 'uR1', 'uR2'] as const;
-          const aUniforms = ['uA0', 'uA1', 'uA2'] as const;
-
-          for (let r = 0; r < 3; r += 1) {
-            const localMs = rippleElapsedMs - r * staggerMs;
-            if (localMs <= 0 || localMs >= ringDurationMs) {
-              rippleMaterial.uniforms[rUniforms[r]].value = 0;
-              rippleMaterial.uniforms[aUniforms[r]].value = 0;
-            } else {
-              const p = clamp01(localMs / ringDurationMs);
-              const eased = 1 - Math.pow(1 - p, 2.1);
-              // Radius in UV space: 0.015 -> 0.48
-              rippleMaterial.uniforms[rUniforms[r]].value = lerp(0.015, 0.48, eased);
-              // Opacity: 0.8 -> 0.0
-              rippleMaterial.uniforms[aUniforms[r]].value = lerp(0.8, 0.0, p);
-            }
-          }
-        }
+        providerRingRef.current.lookAt(camera.position);
       }
     }
   });
@@ -1573,9 +2065,9 @@ function SerenityDropContent({
       {/* Real stone scene background so glass never refracts transparent black */}
       <color attach="background" args={['#EAEAE4']} />
 
-      {/* Large soft stone-to-linen gradient backdrop plane far behind the drop */}
-      <mesh position={[0, 0, -12]} renderOrder={-10}>
-        <planeGeometry args={[48, 32]} />
+      {/* Large soft stone-to-linen gradient backdrop plane far behind the drop & pitched camera */}
+      <mesh position={[0, -2, -16]} renderOrder={-10}>
+        <planeGeometry args={[72, 54]} />
         <meshBasicMaterial
           map={stoneGradientTexture}
           depthWrite={false}
@@ -1600,21 +2092,9 @@ function SerenityDropContent({
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial color="#DDDAD3" depthWrite={false} toneMapped={false} />
       </mesh>
-      {/* Final CTA forest backdrop: outputs #EAEAE4 during transmission FBO pass so drop stays bright, #47574C on screen */}
-      <mesh
-        ref={finalCtaBgRef}
-        visible={false}
-        renderOrder={-5}
-        material={finalCtaBackdropMaterial}
-        onBeforeRender={(renderer) => {
-          finalCtaBackdropMaterial.uniforms.uColor.value.copy(
-            renderer.getRenderTarget() !== null
-              ? FINAL_CTA_FBO_COLOR
-              : FINAL_CTA_SCREEN_COLOR
-          );
-        }}
-      >
+      <mesh ref={locationBgRef} visible={false} renderOrder={-5}>
         <planeGeometry args={[1, 1]} />
+        <meshBasicMaterial color="#EAEAE4" depthWrite={false} toneMapped={false} />
       </mesh>
 
       {/* Procedural studio reflections: 3 Lightformer panels, zero external files */}
@@ -1633,8 +2113,50 @@ function SerenityDropContent({
         color="#A4B7AB"
       />
 
-      {/* Luminous soft caustic beneath the main drop */}
-      <mesh ref={causticMeshRef} renderOrder={-2}>
+      {/* Shallow sage serum pool (PlaneGeometry 14x8 with analytic ripple normals & smooth edge falloff) */}
+      <mesh
+        ref={serumPoolMeshRef}
+        geometry={serumPoolGeometry}
+        material={serumPoolMaterial}
+        rotation={[-Math.PI / 2, 0, 0]}
+        position={[0, -1.32, 0.95]}
+        renderOrder={0}
+      />
+
+      {/* Soft mirrored reflection of the hovering drop in the serum pool surface */}
+      <group ref={reflectionGroupRef} visible={false}>
+        <mesh geometry={dropGeometry} renderOrder={1}>
+          <meshBasicMaterial
+            ref={reflectionMatRef}
+            color="#8AA194"
+            transparent
+            opacity={0.22}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      </group>
+
+      {/* Crown splash droplets (InstancedMesh: 14 desktop, 8 phone, radius 0.03..0.06) */}
+      <instancedMesh
+        ref={crownSplashRef}
+        args={[dropletSphereGeometry, crownDropletMaterial, crownDropletSpecs.length]}
+        visible={false}
+        frustumCulled={false}
+        renderOrder={2}
+      />
+
+      {/* Rebound serum column rising from impact center & pinching off new drop */}
+      <mesh
+        ref={reboundColumnRef}
+        geometry={reboundColumnGeometry}
+        material={reboundColumnMaterial}
+        visible={false}
+        renderOrder={2}
+      />
+
+      {/* Luminous soft caustic & contact shadow beneath the main drop (post-hero story sections) */}
+      <mesh ref={causticMeshRef} visible={false} renderOrder={-2}>
         <planeGeometry args={[1, 1]} />
         <meshBasicMaterial
           ref={causticMatRef}
@@ -1648,20 +2170,22 @@ function SerenityDropContent({
 
       {/* Main Serenity Drop */}
       <group ref={mainGroupRef}>
-        <mesh geometry={dropGeometry}>
+        <mesh geometry={dropGeometry} renderOrder={3}>
           <DropMaterial
             color="#CFE0D6"
             attenuationColor="#A4B7AB"
+            usePhysicalMaterial={usePhysicalMaterial}
+            isSoftwareGl={isSoftwareGl}
             materialRef={(mat) => {
               mainMatRef.current = mat;
             }}
           />
         </mesh>
-        {/* Subtle internal luminous glow strictly centered inside the lower belly (never breaks silhouette) */}
         <mesh
           geometry={specularHighlightGeometry}
           position={[0.04, -0.04, 0.08]}
           scale={[0.9, 0.9, 0.6]}
+          renderOrder={3}
         >
           <meshBasicMaterial
             ref={mainHighlightMatRef}
@@ -1706,6 +2230,8 @@ function SerenityDropContent({
               <DropMaterial
                 color={SMALL_DROP_SURFACE_TINTS[catId]}
                 attenuationColor={SMALL_DROP_TINTS[catId]}
+                usePhysicalMaterial={usePhysicalMaterial}
+                isSoftwareGl={isSoftwareGl}
                 materialRef={(mat) => {
                   smallMatRefs.current[index] = mat;
                 }}
@@ -1731,24 +2257,16 @@ function SerenityDropContent({
         </group>
       ))}
 
-      {/* Provider thin forest ring */}
+      {/* Provider thin forest ring (faces camera every frame) */}
       <mesh ref={providerRingRef} visible={false}>
-        <torusGeometry args={[0.92, 0.012, 24, 96]} />
+        <torusGeometry args={[0.92, 0.015, 24, 96]} />
         <meshStandardMaterial
           color="#47574C"
-          roughness={0.35}
-          metalness={0.1}
+          emissive="#47574C"
+          emissiveIntensity={0.28}
+          roughness={0.5}
+          metalness={0.05}
         />
-      </mesh>
-
-      {/* Final CTA 3 crisp 2px sage ripple rings (opacity 0.8 -> 0) */}
-      <mesh
-        ref={ripplePlaneRef}
-        visible={false}
-        material={rippleMaterial}
-        renderOrder={2}
-      >
-        <planeGeometry args={[1, 1]} />
       </mesh>
     </>
   );
@@ -1757,10 +2275,16 @@ function SerenityDropContent({
 interface TreeShakenCanvasProps {
   frameloop: 'always' | 'demand' | 'never';
   dpr: [number, number] | number;
+  fillContainer?: boolean;
   children: ReactNode;
 }
 
-function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
+function TreeShakenCanvas({
+  frameloop,
+  dpr,
+  fillContainer = false,
+  children,
+}: TreeShakenCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rootRef = useRef<ReconcilerRoot<HTMLCanvasElement> | null>(null);
   const [size, setSize] = useState(() => ({
@@ -1771,7 +2295,19 @@ function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
   }));
 
   useEffect(() => {
-    const handleResize = () => {
+    const measure = () => {
+      if (fillContainer && canvasRef.current?.parentElement) {
+        const rect = canvasRef.current.parentElement.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          setSize({
+            width: Math.round(rect.width),
+            height: Math.round(rect.height),
+            top: 0,
+            left: 0,
+          });
+          return;
+        }
+      }
       setSize({
         width: window.innerWidth,
         height: window.innerHeight,
@@ -1779,9 +2315,29 @@ function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
         left: 0,
       });
     };
-    window.addEventListener('resize', handleResize, { passive: true });
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+
+    measure();
+    window.addEventListener('resize', measure, { passive: true });
+
+    let ro: ResizeObserver | null = null;
+    if (
+      fillContainer &&
+      typeof ResizeObserver !== 'undefined' &&
+      canvasRef.current?.parentElement
+    ) {
+      ro = new ResizeObserver(measure);
+      ro.observe(canvasRef.current.parentElement);
+    }
+
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, [fillContainer]);
+
+  const configuredRef = useRef(false);
+  const latestChildrenRef = useRef<ReactNode>(children);
+  latestChildrenRef.current = children;
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -1803,7 +2359,7 @@ function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
           fov: CAMERA_FOV,
           position: [0, 0, CAMERA_Z],
           near: 0.1,
-          far: 50,
+          far: 60,
         },
         gl: {
           alpha: false,
@@ -1815,14 +2371,21 @@ function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
       })
       .then(() => {
         if (!cancelled && rootRef.current === currentRoot) {
-          currentRoot.render(children);
+          configuredRef.current = true;
+          currentRoot.render(latestChildrenRef.current);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [frameloop, dpr, size, children]);
+  }, [frameloop, dpr, size]);
+
+  useLayoutEffect(() => {
+    if (configuredRef.current && rootRef.current) {
+      rootRef.current.render(children);
+    }
+  }, [children]);
 
   useEffect(() => {
     return () => {
@@ -1837,23 +2400,58 @@ function TreeShakenCanvas({ frameloop, dpr, children }: TreeShakenCanvasProps) {
 
 export default function SerenityDropScene({
   sectionRefs,
+  heroProgress,
+  poolPointerHandlerRef,
   hoveredCategoryId,
   isMobile,
+  isPhone,
   isSoftwareGl,
-  onFinalRippleTrigger,
+  staticHeroOnly = false,
+  finalLandingRunId,
+  finalLandingArmed,
   onReady,
 }: SerenityDropSceneProps) {
   const invalidateRef = useRef<(() => void) | null>(null);
   const hoveredCategoryIdRef = useRef<CategoryCardId | null>(hoveredCategoryId);
   hoveredCategoryIdRef.current = hoveredCategoryId;
 
+  const heroPRef = useRef<number>(heroProgress ? heroProgress.get() : 0);
+
   const [isTabHidden, setIsTabHidden] = useState<boolean>(() =>
     typeof document !== 'undefined' ? document.hidden : false
+  );
+  const [usePhysicalMaterial, setUsePhysicalMaterial] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
   );
   const [anyStoryInView, setAnyStoryInView] = useState<boolean>(true);
   const isPaused = isTabHidden || !anyStoryInView;
   const isPausedRef = useRef(isPaused);
   isPausedRef.current = isPaused;
+
+  // Subscribe to Motion's smoothed hero scroll progress (stiffness 90, damping 22)
+  useEffect(() => {
+    if (!heroProgress || staticHeroOnly) {
+      heroPRef.current = 0;
+      return;
+    }
+    heroPRef.current = heroProgress.get();
+    const unsub = heroProgress.on('change', (v) => {
+      heroPRef.current = v;
+      if (!isPausedRef.current && !isSoftwareGl) {
+        invalidateRef.current?.();
+      }
+    });
+    return () => unsub();
+  }, [heroProgress, staticHeroOnly, isSoftwareGl]);
+
+  // Below 768px switch to MeshPhysicalMaterial instead of MeshTransmissionMaterial
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)');
+    const update = () => setUsePhysicalMaterial(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
 
   // Pause when tab is hidden
   useEffect(() => {
@@ -1865,21 +2463,26 @@ export default function SerenityDropScene({
       document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
-  // Pause when hero and all 5 story sections are off screen
+  // Pause when hero and all story sections are off screen
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') {
       setAnyStoryInView(true);
       return;
     }
 
-    const targets = [
-      sectionRefs.hero.current,
-      sectionRefs.explorer.current,
-      sectionRefs.categories.current,
-      sectionRefs.provider.current,
-      sectionRefs.vip.current,
-      sectionRefs.finalCta.current,
-    ].filter((el): el is HTMLElement => el !== null);
+    const targets = staticHeroOnly
+      ? [sectionRefs.hero.current].filter(
+          (el): el is HTMLElement => el !== null
+        )
+      : [
+          sectionRefs.hero.current,
+          sectionRefs.explorer.current,
+          sectionRefs.categories.current,
+          sectionRefs.provider.current,
+          sectionRefs.vip.current,
+          sectionRefs.location.current,
+          sectionRefs.finalCta.current,
+        ].filter((el): el is HTMLElement => el !== null);
 
     if (targets.length === 0) {
       setAnyStoryInView(true);
@@ -1903,7 +2506,7 @@ export default function SerenityDropScene({
 
     targets.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [sectionRefs]);
+  }, [sectionRefs, staticHeroOnly]);
 
   const scrollRef = useRef<ScrollState>({
     hero: 0,
@@ -1914,11 +2517,7 @@ export default function SerenityDropScene({
     finalCta: 0,
   });
 
-  // Motion useScroll bound to each Home section ref, smoothed with useSpring(80, 20)
-  const { scrollYProgress: heroRaw } = useScroll({
-    target: sectionRefs.hero,
-    offset: ['start start', 'end start'],
-  });
+  // Motion useScroll bound to story sections below the hero
   const { scrollYProgress: explorerRaw } = useScroll({
     target: sectionRefs.explorer,
     offset: ['start end', 'end start'],
@@ -1940,7 +2539,6 @@ export default function SerenityDropScene({
     offset: ['start end', 'end end'],
   });
 
-  const heroSpring = useSpring(heroRaw, SPRING_CONFIG);
   const explorerSpring = useSpring(explorerRaw, SPRING_CONFIG);
   const categoriesSpring = useSpring(categoriesRaw, SPRING_CONFIG);
   const providerSpring = useSpring(providerRaw, SPRING_CONFIG);
@@ -1948,6 +2546,8 @@ export default function SerenityDropScene({
   const finalCtaSpring = useSpring(finalCtaRaw, SPRING_CONFIG);
 
   useEffect(() => {
+    if (staticHeroOnly) return;
+
     const syncAndInvalidate = () => {
       if (!isPausedRef.current) {
         invalidateRef.current?.();
@@ -1955,10 +2555,6 @@ export default function SerenityDropScene({
     };
 
     const unsubs = [
-      heroSpring.on('change', (v) => {
-        scrollRef.current.hero = v;
-        syncAndInvalidate();
-      }),
       explorerSpring.on('change', (v) => {
         scrollRef.current.explorer = v;
         syncAndInvalidate();
@@ -1985,7 +2581,7 @@ export default function SerenityDropScene({
       unsubs.forEach((unsub) => unsub());
     };
   }, [
-    heroSpring,
+    staticHeroOnly,
     explorerSpring,
     categoriesSpring,
     providerSpring,
@@ -1993,26 +2589,37 @@ export default function SerenityDropScene({
     finalCtaSpring,
   ]);
 
-  const dpr: [number, number] | number = isSoftwareGl
-    ? 1
-    : isMobile
-      ? [1, 1.5]
-      : [1, 1.75];
+  // Cap canvas at DPR 1.5 on all devices (1 on software WebGL)
+  const dpr: [number, number] | number = isSoftwareGl ? 1 : [1, 1.5];
 
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
+      className={
+        staticHeroOnly
+          ? 'pointer-events-none absolute inset-0 z-0'
+          : 'pointer-events-none fixed inset-0 z-0'
+      }
     >
-      <TreeShakenCanvas frameloop={isPaused ? 'never' : 'demand'} dpr={dpr}>
+      <TreeShakenCanvas
+        frameloop={isPaused ? 'never' : 'demand'}
+        dpr={dpr}
+        fillContainer={staticHeroOnly}
+      >
         <SerenityDropContent
           scrollRef={scrollRef}
+          heroPRef={heroPRef}
+          poolPointerHandlerRef={poolPointerHandlerRef}
           sectionRefs={sectionRefs}
           hoveredCategoryIdRef={hoveredCategoryIdRef}
           isMobile={isMobile}
+          isPhone={isPhone}
+          usePhysicalMaterial={usePhysicalMaterial}
           isSoftwareGl={isSoftwareGl}
+          staticHeroOnly={staticHeroOnly}
           isPaused={isPaused}
-          onFinalRippleTrigger={onFinalRippleTrigger}
+          finalLandingRunId={finalLandingRunId}
+          finalLandingArmed={finalLandingArmed}
           onReady={onReady}
           invalidateRef={invalidateRef}
         />

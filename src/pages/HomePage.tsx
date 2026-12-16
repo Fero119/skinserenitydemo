@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
+import { motion, useScroll, useSpring, useTransform } from 'motion/react';
 import {
   business,
   footerCopy,
@@ -39,7 +40,10 @@ import {
 import { TrackedLink } from '../components/TrackedLink';
 import { TreatmentExplorer } from '../components/TreatmentExplorer';
 import { useSerenityDropCapability } from '../three/capability';
-import type { CategoryCardId } from '../three/SerenityDropScene';
+import type {
+  CategoryCardId,
+  PoolPointerEvent,
+} from '../three/SerenityDropScene';
 
 const SerenityDropScene = lazy(() => import('../three/SerenityDropScene'));
 
@@ -49,21 +53,39 @@ const CATEGORY_TOP_BORDER_CLASS: Record<CategoryCardId, string> = {
   'cat-wellness': 'border-t-[3px] border-t-[#7F9C8E]',
 };
 
+const HERO_SCROLL_SPRING = { stiffness: 90, damping: 22 } as const;
+
 export function HomePage() {
   useDocumentMeta(seo.home.title, seo.home.description);
   const { openBookingChooser } = useBooking();
   const dropCapability = useSerenityDropCapability();
   const is3DActive = dropCapability.enabled;
+  const isReducedMotionStill = dropCapability.reducedMotionStill;
+  const shouldLoad3D = is3DActive || isReducedMotionStill;
 
   const [idleReady, setIdleReady] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
   const [hoveredCategoryId, setHoveredCategoryId] =
     useState<CategoryCardId | null>(null);
-  const [, setFinalRippleActive] = useState(false);
+  const [finalLandingState, setFinalLandingState] = useState<{
+    runId: number;
+    armed: boolean;
+  }>({ runId: 0, armed: true });
+  const finalLandingArmedRef = useRef<boolean>(true);
+  const [poolOverlayActive, setPoolOverlayActive] = useState(true);
+  const poolPointerHandlerRef = useRef<((event: PoolPointerEvent) => void) | null>(
+    null
+  );
+  const touchTapRef = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    timeMs: number;
+  } | null>(null);
 
   // Load the 3D chunk only after the page is idle (1.5s timeout) and only on Home
   useEffect(() => {
-    if (!is3DActive) {
+    if (!shouldLoad3D) {
       setIdleReady(false);
       setSceneReady(false);
       return;
@@ -89,11 +111,11 @@ export function HomePage() {
       cancelled = true;
       window.clearTimeout(timerId);
     };
-  }, [is3DActive]);
+  }, [shouldLoad3D]);
 
-  // Preload hero-room.webp ONLY when 3D will not run (reduced motion, no WebGL, low memory)
+  // Preload hero-room.webp ONLY when neither animated 3D nor reduced-motion still 3D will run
   useEffect(() => {
-    if (is3DActive || typeof document === 'undefined') {
+    if (shouldLoad3D || typeof document === 'undefined') {
       return;
     }
 
@@ -113,12 +135,13 @@ export function HomePage() {
     return () => {
       preloadLink.remove();
     };
-  }, [is3DActive]);
+  }, [shouldLoad3D]);
 
   const useCanvasBackdrop = is3DActive && sceneReady;
 
   // Section refs for scroll-driven 3D story ("The Serenity Drop")
   const heroRef = useRef<HTMLElement | null>(null);
+  const heroStickyRef = useRef<HTMLDivElement | null>(null);
   const heroH1Ref = useRef<HTMLHeadingElement | null>(null);
   const heroTextColRef = useRef<HTMLDivElement | null>(null);
   const heroRightColRef = useRef<HTMLDivElement | null>(null);
@@ -143,15 +166,15 @@ export function HomePage() {
 
   const vipRef = useRef<HTMLElement | null>(null);
   const vipHeaderRef = useRef<HTMLDivElement | null>(null);
+  const vipHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const vipCardsRef = useRef<HTMLDivElement | null>(null);
-  const vipDesktopStageRef = useRef<HTMLDivElement | null>(null);
   const vipMobileStageRef = useRef<HTMLDivElement | null>(null);
 
   const faqRef = useRef<HTMLElement | null>(null);
   const locationRef = useRef<HTMLElement | null>(null);
 
   const finalCtaRef = useRef<HTMLElement | null>(null);
-  const finalStageRef = useRef<HTMLDivElement | null>(null);
+  const finalApproachStageRef = useRef<HTMLDivElement | null>(null);
 
   // Category card refs for 3D floating drops
   const catInjectablesRef = useRef<HTMLElement | null>(null);
@@ -173,6 +196,7 @@ export function HomePage() {
   const serenitySectionRefs = useMemo(
     () => ({
       hero: heroRef,
+      heroSticky: heroStickyRef,
       heroH1: heroH1Ref,
       heroTextCol: heroTextColRef,
       heroRightCol: heroRightColRef,
@@ -195,19 +219,102 @@ export function HomePage() {
 
       vip: vipRef,
       vipHeader: vipHeaderRef,
+      vipHeading: vipHeadingRef,
       vipCards: vipCardsRef,
-      vipDesktopStage: vipDesktopStageRef,
       vipMobileStage: vipMobileStageRef,
 
+      location: locationRef,
       finalCta: finalCtaRef,
-      finalStage: finalStageRef,
+      finalApproachStage: finalApproachStageRef,
     }),
     [categoryRefs]
   );
 
-  const handleFinalRippleTrigger = useCallback((active: boolean) => {
-    setFinalRippleActive(active);
-  }, []);
+  // Hero scroll progress p (0 -> 1) across sticky 260vh (200vh phone) container
+  const { scrollYProgress: heroRawP } = useScroll({
+    target: heroRef,
+    offset: ['start start', 'end end'],
+  });
+  const heroSmoothP = useSpring(heroRawP, HERO_SCROLL_SPRING);
+  const heroTextOpacity = useTransform(heroSmoothP, [0.7, 0.85], [1, 0]);
+  const heroTextY = useTransform(heroSmoothP, [0.7, 0.85], [0, -40]);
+  const scrollHintOpacity = useTransform(heroSmoothP, [0.02, 0.055], [1, 0]);
+
+  // Keep the transparent pool pointer overlay active only while the hero serum pool is visible
+  useEffect(() => {
+    if (!is3DActive) {
+      setPoolOverlayActive(false);
+      return;
+    }
+    const updateActive = (v: number) => {
+      const next = v < 0.9;
+      setPoolOverlayActive((prev) => (prev === next ? prev : next));
+    };
+    updateActive(heroSmoothP.get());
+    return heroSmoothP.on('change', updateActive);
+  }, [heroSmoothP, is3DActive]);
+
+  // Trigger Final CTA drop fall & 3 DOM SVG rings when #final-cta is 40% in view.
+  // Plays once per visit; re-arms ONLY if the visitor scrolls back above the band.
+  useEffect(() => {
+    if (dropCapability.prefersReducedMotion) {
+      return;
+    }
+
+    const evaluateFinalCta = () => {
+      const el = finalCtaRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 1;
+
+      // Re-arm only when the visitor scrolls completely back ABOVE the band
+      if (rect.top >= vh) {
+        if (!finalLandingArmedRef.current) {
+          finalLandingArmedRef.current = true;
+          setFinalLandingState((prev) =>
+            prev.armed ? prev : { ...prev, armed: true }
+          );
+        }
+        return;
+      }
+
+      const visibleHeight = Math.max(
+        0,
+        Math.min(rect.bottom, vh) - Math.max(rect.top, 0)
+      );
+      const visibleRatio = rect.height > 0 ? visibleHeight / rect.height : 0;
+
+      if (finalLandingArmedRef.current && visibleRatio >= 0.4) {
+        finalLandingArmedRef.current = false;
+        setFinalLandingState((prev) => ({
+          runId: prev.runId + 1,
+          armed: false,
+        }));
+      }
+    };
+
+    evaluateFinalCta();
+
+    window.addEventListener('scroll', evaluateFinalCta, { passive: true });
+    window.addEventListener('resize', evaluateFinalCta, { passive: true });
+
+    let observer: IntersectionObserver | null = null;
+    if (
+      typeof IntersectionObserver !== 'undefined' &&
+      finalCtaRef.current
+    ) {
+      observer = new IntersectionObserver(evaluateFinalCta, {
+        threshold: [0, 0.4],
+      });
+      observer.observe(finalCtaRef.current);
+    }
+
+    return () => {
+      window.removeEventListener('scroll', evaluateFinalCta);
+      window.removeEventListener('resize', evaluateFinalCta);
+      observer?.disconnect();
+    };
+  }, [dropCapability.prefersReducedMotion]);
 
   const handleSceneReady = useCallback(() => {
     setSceneReady(true);
@@ -218,125 +325,249 @@ export function HomePage() {
   const aestheticWeeklyRows = getWeeklyHourRows(business.hours.aesthetic);
   const medicalWeeklyRows = getWeeklyHourRows(business.hours.medical);
 
+  const heroTextContent = (
+    <>
+      <p className="hero-enter-h1 inline-flex items-center gap-1.5 font-sans text-[14px] leading-snug text-forest sm:text-[15px]">
+        <MapPin
+          className="h-4 w-4 shrink-0 text-forest"
+          aria-hidden="true"
+        />
+        <span>{homeCopy.hero.locationLine}</span>
+      </p>
+
+      <h1
+        ref={heroH1Ref}
+        tabIndex={-1}
+        className="hero-enter-h1 max-w-[18ch] text-[30px] leading-[1.06] tracking-[-0.015em] [text-wrap:wrap] sm:text-[clamp(40px,5vw,76px)] sm:leading-[1.04] xl:text-[clamp(44px,5.2vw,84px)] xl:leading-[1.02] xl:tracking-[-0.02em]"
+      >
+        {homeCopy.hero.heading}
+      </h1>
+
+      <p className="hero-enter-sub prose-measure text-[14.5px] leading-[1.5] text-charcoal sm:text-[18px] sm:leading-[1.7]">
+        {homeCopy.hero.subheadline}
+      </p>
+
+      <div className="hero-enter-cta flex flex-col items-start gap-1 pt-0.5 sm:gap-2 sm:pt-1 lg:gap-3 lg:pt-2">
+        <TapButton
+          type="button"
+          onClick={() => openBookingChooser()}
+          className="btn-primary"
+        >
+          {navigation.ctaLabel}
+        </TapButton>
+        <TrackedLink
+          href={business.phones.guestRelationsHref}
+          location="home_hero"
+          line="guest_relations"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
+        >
+          Call {business.phones.guestRelations}
+        </TrackedLink>
+      </div>
+
+      <div className="hero-enter-cta space-y-0.5 font-sans text-[13px] leading-snug text-forest sm:pt-1 sm:text-[14px]">
+        {homeCopy.hero.trustLines.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </div>
+    </>
+  );
+
   return (
     <div className="relative">
-      {/* Fixed 3D background layer (idle-loaded via requestIdleCallback so text paints first; unmounts when leaving Home) */}
+      {/* Fixed 3D background layer for full animated story (idle-loaded so text paints first; unmounts when leaving Home) */}
       {is3DActive && idleReady && (
         <Suspense fallback={null}>
           <SerenityDropScene
             sectionRefs={serenitySectionRefs}
+            heroProgress={heroSmoothP}
+            poolPointerHandlerRef={poolPointerHandlerRef}
             hoveredCategoryId={hoveredCategoryId}
             isMobile={dropCapability.isMobile}
+            isPhone={dropCapability.isPhone}
             isSoftwareGl={dropCapability.isSoftwareGl}
-            onFinalRippleTrigger={handleFinalRippleTrigger}
+            finalLandingRunId={finalLandingState.runId}
+            finalLandingArmed={finalLandingState.armed}
             onReady={handleSceneReady}
           />
         </Suspense>
       )}
 
-      {/* 1. HERO (88vh desktop, auto mobile; transparent when 3D backdrop is live) */}
-      <section
-        id="hero"
-        ref={heroRef}
-        className={`relative z-10 flex items-center ${
-          is3DActive
-            ? 'pt-0 pb-6 lg:min-h-[88vh] lg:py-20'
-            : 'py-10 lg:min-h-[88vh] lg:py-20'
-        } ${
-          useCanvasBackdrop
-            ? 'bg-transparent'
-            : 'bg-gradient-to-b from-stone to-linen'
-        }`}
-      >
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-          {/* Mobile reserved stage directly under header and above location line + H1 */}
-          {is3DActive && (
-            <div
-              ref={heroMobileStageRef}
-              aria-hidden="true"
-              className="mb-2 h-[196px] w-full sm:h-[220px] lg:hidden"
-            />
-          )}
+      {/* 1. HERO:
+          - Full 3D active: 260vh (200vh phone) native sticky container driven by scroll progress p (0 -> 1)
+          - Reduced motion + WebGL: normal-height hero with one static 3D frame (drop over calm pool with single soft ring)
+          - No WebGL or deviceMemory <= 4: normal-height hero with hero-room.webp */}
+      {is3DActive ? (
+        <section
+          id="hero"
+          ref={heroRef}
+          className={`relative z-10 h-[200vh] md:h-[260vh] ${
+            useCanvasBackdrop
+              ? 'bg-transparent'
+              : 'bg-gradient-to-b from-stone to-linen'
+          }`}
+        >
+          <div
+            ref={heroStickyRef}
+            className="sticky top-0 flex h-[100dvh] w-full items-start pt-3 pb-6 md:h-screen md:items-center md:pt-8 md:pb-24"
+          >
+            {/* Transparent DOM overlay strictly over the pool area: forwards desktop mouse moves and touch taps while canvas stays pointer-events-none */}
+            {useCanvasBackdrop && poolOverlayActive && (
+              <div
+                data-pool-pointer-overlay
+                aria-hidden="true"
+                onPointerMove={(e) => {
+                  if (e.pointerType === 'touch') return;
+                  poolPointerHandlerRef.current?.({
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                    isTap: false,
+                  });
+                }}
+                onPointerDown={(e) => {
+                  if (e.pointerType === 'touch') {
+                    touchTapRef.current = {
+                      id: e.pointerId,
+                      x: e.clientX,
+                      y: e.clientY,
+                      timeMs: performance.now(),
+                    };
+                    return;
+                  }
+                  poolPointerHandlerRef.current?.({
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                    isTap: false,
+                  });
+                }}
+                onPointerUp={(e) => {
+                  if (e.pointerType !== 'touch') return;
+                  const start = touchTapRef.current;
+                  touchTapRef.current = null;
+                  if (!start || start.id !== e.pointerId) return;
+                  const dist = Math.hypot(
+                    e.clientX - start.x,
+                    e.clientY - start.y
+                  );
+                  const elapsed = performance.now() - start.timeMs;
+                  if (dist < 18 && elapsed < 500) {
+                    poolPointerHandlerRef.current?.({
+                      clientX: e.clientX,
+                      clientY: e.clientY,
+                      isTap: true,
+                    });
+                  }
+                }}
+                onPointerCancel={() => {
+                  touchTapRef.current = null;
+                }}
+                className="absolute inset-x-0 bottom-0 z-10 h-[45%] md:h-[56%]"
+              />
+            )}
 
-          <div className="grid items-center gap-8 lg:grid-cols-[55fr_45fr] lg:gap-16">
-            {/* Left column (55%) */}
-            <div
-              ref={heroTextColRef}
-              className="space-y-3.5 sm:space-y-5 lg:space-y-6"
-            >
-              <p className="hero-enter-h1 inline-flex items-center gap-1.5 font-sans text-[15px] leading-snug text-forest">
-                <MapPin
-                  className="h-4 w-4 shrink-0 text-forest"
-                  aria-hidden="true"
-                />
-                <span>{homeCopy.hero.locationLine}</span>
-              </p>
-
-              <h1
-                ref={heroH1Ref}
-                tabIndex={-1}
-                className="hero-enter-h1 max-w-[14ch] text-[36px] leading-[1.04] tracking-[-0.015em] [text-wrap:wrap] sm:text-[clamp(40px,5vw,76px)]"
-              >
-                {homeCopy.hero.heading}
-              </h1>
-
-              <p className="hero-enter-sub prose-measure text-[16px] leading-[1.6] text-charcoal sm:text-[18px] sm:leading-[1.7]">
-                {homeCopy.hero.subheadline}
-              </p>
-
-              <div className="hero-enter-cta flex flex-col items-start gap-2 pt-1 lg:gap-3 lg:pt-2">
-                <TapButton
-                  type="button"
-                  onClick={() => openBookingChooser()}
-                  className="btn-primary"
+            <div className="pointer-events-none relative z-20 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+              <div className="grid items-center gap-8 md:grid-cols-2 lg:gap-12 xl:gap-14">
+                {/* Left 50% on tablet/desktop; top half on phone so pool & drop sit cleanly below the CTA */}
+                <motion.div
+                  ref={heroTextColRef}
+                  style={{ opacity: heroTextOpacity, y: heroTextY }}
+                  className="pointer-events-auto space-y-2 sm:space-y-4 lg:space-y-5"
                 >
-                  {navigation.ctaLabel}
-                </TapButton>
-                <TrackedLink
-                  href={business.phones.guestRelationsHref}
-                  location="home_hero"
-                  line="guest_relations"
-                  className="inline-flex min-h-[44px] min-w-[44px] items-center font-sans text-[15px] font-semibold tabular-nums text-forest underline decoration-forest/50 underline-offset-4 transition-opacity duration-150 hover:opacity-75"
-                >
-                  Call {business.phones.guestRelations}
-                </TrackedLink>
-              </div>
+                  {heroTextContent}
+                </motion.div>
 
-              <div className="hero-enter-cta space-y-0.5 pt-1 font-sans text-[14px] leading-snug text-forest">
-                {homeCopy.hero.trustLines.map((line) => (
-                  <p key={line}>{line}</p>
-                ))}
-              </div>
-            </div>
-
-            {/* Right column (45%): empty visual area for 3D drop when active; hero-room.webp fallback otherwise */}
-            <div
-              ref={heroRightColRef}
-              className={
-                is3DActive
-                  ? 'hidden lg:ml-auto lg:mr-0 lg:block lg:w-full'
-                  : 'mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none'
-              }
-            >
-              {is3DActive ? (
+                {/* Right 50%: open stage for the 3D drop, serum pool, splash, and rebound */}
                 <div
+                  ref={heroRightColRef}
                   aria-hidden="true"
-                  className="aspect-[4/5] w-full"
+                  className="pointer-events-none hidden md:block md:w-full"
                 />
-              ) : (
-                <IllustrativeImage
-                  src={homeCopy.hero.image.src}
-                  alt={homeCopy.hero.image.alt}
-                  width={homeCopy.hero.image.width}
-                  height={homeCopy.hero.image.height}
-                  eager
-                  className="aspect-[4/5] w-full border border-linen"
-                />
-              )}
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+
+          {/* Bottom-right "Scroll" hint: thin 32px vertical line with slowly sliding sage dot, fades out once p > 0.05 */}
+          <motion.div
+            aria-hidden="true"
+            style={{ opacity: scrollHintOpacity }}
+            className="pointer-events-none fixed bottom-[92px] right-4 z-20 flex flex-col items-center gap-2 md:bottom-8 md:right-8"
+          >
+            <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.14em] text-forest">
+              Scroll
+            </span>
+            <span className="relative block h-8 w-px bg-forest/30">
+              <span className="hero-scroll-dot absolute left-1/2 top-0 block h-1.5 w-1.5 rounded-full bg-sage" />
+            </span>
+          </motion.div>
+        </section>
+      ) : (
+        <section
+          id="hero"
+          ref={heroRef}
+          className={`relative z-10 flex items-center overflow-hidden py-10 lg:min-h-[88vh] lg:py-20 ${
+            isReducedMotionStill && sceneReady
+              ? 'bg-stone'
+              : 'bg-gradient-to-b from-stone to-linen'
+          }`}
+        >
+          {/* Reduced-motion still frame: drop resting above calm pool with a single soft ring (zero loop/motion) */}
+          {isReducedMotionStill && idleReady && (
+            <Suspense fallback={null}>
+              <SerenityDropScene
+                sectionRefs={serenitySectionRefs}
+                hoveredCategoryId={null}
+                isMobile={dropCapability.isMobile}
+                isPhone={dropCapability.isPhone}
+                isSoftwareGl={dropCapability.isSoftwareGl}
+                staticHeroOnly
+                finalLandingRunId={0}
+                finalLandingArmed={false}
+                onReady={handleSceneReady}
+              />
+            </Suspense>
+          )}
+
+          <div className="relative z-10 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="grid items-center gap-8 lg:grid-cols-[52fr_48fr] lg:gap-12 xl:gap-14">
+              {/* Left column (52% on desktop) */}
+              <div
+                ref={heroTextColRef}
+                className="space-y-3.5 sm:space-y-5 lg:space-y-6"
+              >
+                {heroTextContent}
+              </div>
+
+              {/* Right column: open stage for reduced-motion still pool, or hero-room.webp fallback */}
+              <div
+                ref={heroRightColRef}
+                className={
+                  isReducedMotionStill
+                    ? 'hidden lg:ml-auto lg:mr-0 lg:block lg:w-full'
+                    : 'mx-auto w-full max-w-[480px] lg:ml-auto lg:mr-0 lg:max-w-none'
+                }
+              >
+                {isReducedMotionStill ? (
+                  <div aria-hidden="true" className="aspect-[4/5] w-full" />
+                ) : (
+                  <IllustrativeImage
+                    src={homeCopy.hero.image.src}
+                    alt={homeCopy.hero.image.alt}
+                    width={homeCopy.hero.image.width}
+                    height={homeCopy.hero.image.height}
+                    eager
+                    className="aspect-[4/5] w-full border border-linen"
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Mobile bottom space under text when reduced-motion still pool is rendered */}
+            {isReducedMotionStill && (
+              <div aria-hidden="true" className="h-[240px] w-full lg:hidden" />
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Slim linen live-hours bar directly under hero (solid, scrolls over drop) */}
       <div
@@ -480,16 +711,16 @@ export function HomePage() {
         id="provider"
         ref={providerRef}
         className={`relative z-10 border-b border-linen ${
-          is3DActive ? 'pt-4 pb-20 lg:py-28' : 'py-20 lg:py-28'
+          is3DActive ? 'pt-8 pb-20 lg:py-28' : 'py-20 lg:py-28'
         } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-white'}`}
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {/* Mobile reserved 140px stage directly above section heading */}
+          {/* Mobile reserved 180px stage directly above section heading for drop + camera-facing ring */}
           {is3DActive && (
             <div
               ref={providerMobileStageRef}
               aria-hidden="true"
-              className="mb-2 h-[140px] w-full lg:hidden"
+              className="mb-4 h-[180px] w-full lg:hidden"
             />
           )}
 
@@ -667,43 +898,34 @@ export function HomePage() {
         </section>
       )}
 
-      {/* 7. VIP TEASER (drop sits in reserved stage above cards or in right margin on ultra-wide, never over a card) */}
+      {/* 7. VIP TEASER (desktop drop sits to the right of the heading, vertically centred, scale 0.7, >=48px clear space) */}
       <section
         id="vip"
         ref={vipRef}
         className={`relative z-10 border-b border-linen ${
-          is3DActive ? 'pt-4 pb-20 lg:py-28' : 'py-20 lg:py-28'
+          is3DActive ? 'pt-12 pb-20 lg:py-28' : 'py-20 lg:py-28'
         } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-linen'}`}
       >
         <div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
-          {/* Mobile reserved 140px stage directly above section heading */}
+          {/* Mobile reserved 168px stage directly above section heading with >=48px clearance */}
           {is3DActive && (
             <div
               ref={vipMobileStageRef}
               aria-hidden="true"
-              className="mb-2 h-[140px] w-full lg:hidden"
+              className="mb-8 h-[168px] w-full lg:hidden"
             />
           )}
 
           <div ref={vipHeaderRef} className="mx-auto max-w-3xl">
-            <h2 className="mx-auto max-w-[26ch]">{homeCopy.vip.heading}</h2>
+            <h2 ref={vipHeadingRef} className="mx-auto max-w-[22ch]">
+              {homeCopy.vip.heading}
+            </h2>
             <CenteredSectionRule />
           </div>
 
-          {/* Desktop reserved stage directly above the 3 tier cards (hidden on mobile so no empty spacer) */}
-          {is3DActive && (
-            <div
-              ref={vipDesktopStageRef}
-              aria-hidden="true"
-              className="hidden lg:block lg:h-[180px] lg:w-full"
-            />
-          )}
-
           <div
             ref={vipCardsRef}
-            className={`grid gap-8 md:grid-cols-3 ${
-              is3DActive ? 'mt-10 lg:mt-0' : 'mt-12'
-            }`}
+            className="mt-12 grid gap-8 md:grid-cols-3 lg:mt-16"
           >
             {vip.tiers.map((tier) => (
               <div
@@ -747,11 +969,13 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 9. LOCATION (solid stone band; scrolls over drop) */}
+      {/* 9. LOCATION (stone band; transparent over matching #EAEAE4 canvas plane so drop hovers just above Final CTA) */}
       <section
         id="location"
         ref={locationRef}
-        className="relative z-10 border-b border-linen bg-stone py-20 lg:py-28"
+        className={`relative z-10 border-b border-linen ${
+          is3DActive ? 'pt-20 pb-0 lg:pt-28 lg:pb-0' : 'py-20 lg:py-28'
+        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-stone'}`}
       >
         <div className="mx-auto max-w-5xl px-4 text-center sm:px-6 lg:px-8">
           <h2 className="inline-flex items-center justify-center gap-3">
@@ -848,69 +1072,86 @@ export function HomePage() {
               <span>{homeCopy.location.directionsLabel}</span>
             </TrackedLink>
           </div>
+
+          {/* Open stone approach zone directly above Final CTA top edge where the 3D drop rests and falls */}
+          {is3DActive && (
+            <div
+              ref={finalApproachStageRef}
+              aria-hidden="true"
+              className="mt-8 h-[152px] w-full lg:mt-10 lg:h-[208px]"
+            />
+          )}
         </div>
       </section>
 
-      {/* 10. FINAL CTA (forest band with reserved drop/ripple landing zone directly ABOVE the H2) */}
+      {/* 10. FINAL CTA (solid forest band; 3 expanding SVG rings bloom from behind H2 when 40% in view) */}
       <section
         id="final-cta"
         ref={finalCtaRef}
-        className={`dark-surface relative z-10 overflow-hidden text-stone ${
-          is3DActive ? 'pt-4 pb-24 lg:pt-10 lg:pb-32' : 'py-24 lg:py-32'
-        } ${useCanvasBackdrop ? 'bg-transparent' : 'bg-forest'}`}
+        className="dark-surface relative z-10 overflow-hidden bg-forest py-24 text-stone lg:py-32"
       >
-        {/* Still concentric sage SVG ripple when prefers-reduced-motion is active */}
-        {dropCapability.prefersReducedMotion && (
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 600 320"
-            className="pointer-events-none absolute inset-0 h-full w-full opacity-30"
-            preserveAspectRatio="xMidYMid slice"
-          >
-            <circle
-              cx="300"
-              cy="160"
-              r="72"
-              fill="none"
-              stroke="#A4B7AB"
-              strokeWidth="1.2"
-            />
-            <circle
-              cx="300"
-              cy="160"
-              r="138"
-              fill="none"
-              stroke="#A4B7AB"
-              strokeWidth="1"
-              opacity="0.7"
-            />
-            <circle
-              cx="300"
-              cy="160"
-              r="210"
-              fill="none"
-              stroke="#A4B7AB"
-              strokeWidth="0.9"
-              opacity="0.45"
-            />
-          </svg>
-        )}
-
         <div className="relative z-10 mx-auto flex max-w-4xl flex-col items-center px-4 text-center sm:px-6 lg:px-8">
-          {/* Reserved landing & ripple zone directly ABOVE the H2 */}
-          {is3DActive && (
-            <div
-              ref={finalStageRef}
-              aria-hidden="true"
-              className="mb-2 h-[140px] w-full lg:mb-4 lg:h-[180px]"
-            />
-          )}
+          <div className="relative flex flex-col items-center">
+            {/* Reduced motion: single static faint ring behind the H2 */}
+            {dropCapability.prefersReducedMotion && (
+              <svg
+                aria-hidden="true"
+                width="420"
+                height="420"
+                viewBox="0 0 420 420"
+                className="pointer-events-none absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-1/2"
+              >
+                <circle
+                  cx="210"
+                  cy="210"
+                  r="185"
+                  fill="none"
+                  stroke="#A4B7AB"
+                  strokeWidth="1.5"
+                  opacity="0.28"
+                />
+              </svg>
+            )}
 
-          <div>
-            <h2 className="text-stone">{homeCopy.finalCta.heading}</h2>
-            <CenteredSectionRule tone="sage" />
+            {/* 3 thin SVG sage rings expanding from centre behind the H2 (r: 0 -> 420px, opacity: 0.8 -> 0, 1.6s, 300ms apart) */}
+            {!dropCapability.prefersReducedMotion &&
+              finalLandingState.runId > 0 && (
+                <svg
+                  key={finalLandingState.runId}
+                  data-final-rings-run={finalLandingState.runId}
+                  aria-hidden="true"
+                  width="844"
+                  height="844"
+                  viewBox="0 0 844 844"
+                  className="pointer-events-none absolute left-1/2 top-1/2 z-0 -translate-x-1/2 -translate-y-1/2 overflow-visible"
+                >
+                  {[1, 2, 3].map((idx) => (
+                    <circle
+                      key={idx}
+                      cx="422"
+                      cy="422"
+                      r="420"
+                      fill="none"
+                      stroke="#A4B7AB"
+                      strokeWidth="1.5"
+                      vectorEffect="non-scaling-stroke"
+                      className={`serenity-final-ring serenity-final-ring-${idx} ${
+                        useCanvasBackdrop ? '' : 'serenity-final-ring-immediate'
+                      }`}
+                    />
+                  ))}
+                </svg>
+              )}
+
+            <h2 className="relative z-10 text-stone">
+              {homeCopy.finalCta.heading}
+            </h2>
+            <div className="relative z-10">
+              <CenteredSectionRule tone="sage" />
+            </div>
           </div>
-          <div className="mt-9 flex flex-col items-center gap-4">
+
+          <div className="relative z-10 mt-9 flex flex-col items-center gap-4">
             <TapButton
               type="button"
               onClick={() => openBookingChooser()}

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 
 export interface SerenityDropCapability {
   enabled: boolean;
+  reducedMotionStill: boolean;
   isMobile: boolean;
+  isPhone: boolean;
   isSoftwareGl: boolean;
   prefersReducedMotion: boolean;
   reason: 'ok' | 'reduced-motion' | 'low-memory' | 'no-webgl';
@@ -40,7 +42,9 @@ function evaluateCapability(): SerenityDropCapability {
   if (typeof window === 'undefined') {
     return {
       enabled: false,
+      reducedMotionStill: false,
       isMobile: false,
+      isPhone: false,
       isSoftwareGl: false,
       prefersReducedMotion: false,
       reason: 'no-webgl',
@@ -51,25 +55,19 @@ function evaluateCapability(): SerenityDropCapability {
     '(prefers-reduced-motion: reduce)'
   ).matches;
   const isMobile = window.innerWidth < 1024;
-
-  if (prefersReducedMotion) {
-    return {
-      enabled: false,
-      isMobile,
-      isSoftwareGl: false,
-      prefersReducedMotion: true,
-      reason: 'reduced-motion',
-    };
-  }
+  const isPhone = window.innerWidth < 768;
 
   const deviceMemory = (navigator as Navigator & { deviceMemory?: number })
     .deviceMemory;
-  if (typeof deviceMemory === 'number' && deviceMemory < 4) {
+  // Device memory 4 GB or less falls back to hero-room.webp with no pinning
+  if (typeof deviceMemory === 'number' && deviceMemory <= 4) {
     return {
       enabled: false,
+      reducedMotionStill: false,
       isMobile,
+      isPhone,
       isSoftwareGl: false,
-      prefersReducedMotion: false,
+      prefersReducedMotion,
       reason: 'low-memory',
     };
   }
@@ -78,16 +76,32 @@ function evaluateCapability(): SerenityDropCapability {
   if (!supported) {
     return {
       enabled: false,
+      reducedMotionStill: false,
       isMobile,
+      isPhone,
       isSoftwareGl: false,
-      prefersReducedMotion: false,
+      prefersReducedMotion,
       reason: 'no-webgl',
+    };
+  }
+
+  if (prefersReducedMotion) {
+    return {
+      enabled: false,
+      reducedMotionStill: true,
+      isMobile,
+      isPhone,
+      isSoftwareGl,
+      prefersReducedMotion: true,
+      reason: 'reduced-motion',
     };
   }
 
   return {
     enabled: true,
+    reducedMotionStill: false,
     isMobile,
+    isPhone,
     isSoftwareGl,
     prefersReducedMotion: false,
     reason: 'ok',
@@ -102,6 +116,7 @@ export function useSerenityDropCapability(): SerenityDropCapability {
   useEffect(() => {
     const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
     const mobileMq = window.matchMedia('(max-width: 1023px)');
+    const phoneMq = window.matchMedia('(max-width: 767px)');
 
     const update = () => {
       setCapability(evaluateCapability());
@@ -109,9 +124,11 @@ export function useSerenityDropCapability(): SerenityDropCapability {
 
     motionMq.addEventListener('change', update);
     mobileMq.addEventListener('change', update);
+    phoneMq.addEventListener('change', update);
     return () => {
       motionMq.removeEventListener('change', update);
       mobileMq.removeEventListener('change', update);
+      phoneMq.removeEventListener('change', update);
     };
   }, []);
 

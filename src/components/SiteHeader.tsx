@@ -5,7 +5,7 @@ import {
   motion,
   useReducedMotion,
 } from 'motion/react';
-import { Menu, X } from 'lucide-react';
+import { Menu, Phone, X } from 'lucide-react';
 import { business, footerCopy, navigation } from '../content/site';
 import { useBooking } from '../context/BookingContext';
 import { TapButton } from './MotionPrimitives';
@@ -144,15 +144,15 @@ export function SiteHeader() {
     <>
       <header
         ref={headerRef}
-        className={`sticky top-0 z-40 border-b border-linen bg-stone transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        className={`sticky top-0 z-40 w-full max-w-full overflow-x-clip border-b border-linen bg-stone transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
           headerHidden ? '-translate-y-full' : 'translate-y-0'
         }`}
       >
-        <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-[72px] w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 xl:gap-4 xl:px-8">
           {/* Left: 48px forest-ring SS badge + Skin Serenity serif wordmark */}
           <Link
             to="/"
-            className="inline-flex min-h-[48px] shrink-0 items-center gap-3 whitespace-nowrap"
+            className="inline-flex min-h-[48px] shrink-0 items-center gap-2.5 whitespace-nowrap sm:gap-3"
           >
             <span
               role="img"
@@ -162,7 +162,7 @@ export function SiteHeader() {
             >
               SS
             </span>
-            <span className="font-serif text-[22px] font-normal tracking-[0.01em] text-forest sm:text-[24px]">
+            <span className="font-serif text-[21px] font-normal tracking-[0.01em] text-forest sm:text-[23px] xl:text-[24px]">
               {business.shortName}
             </span>
           </Link>
@@ -170,7 +170,7 @@ export function SiteHeader() {
           {/* Desktop (>=1024px): uppercase serif nav links with center-out 1px forest underline */}
           <nav
             aria-label="Primary"
-            className="hidden items-center gap-5 lg:flex xl:gap-7"
+            className="hidden min-w-0 items-center gap-3 lg:flex xl:gap-7"
           >
             {navigation.primary.map((item) => {
               const active = isRouteActive(item.to);
@@ -179,7 +179,7 @@ export function SiteHeader() {
                   key={item.to}
                   to={item.to}
                   aria-current={active ? 'page' : undefined}
-                  className={`nav-link relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap px-1 font-serif text-[14px] tracking-[0.06em] uppercase text-forest ${
+                  className={`nav-link relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap px-1 font-serif text-[13px] tracking-[0.05em] uppercase text-forest xl:text-[14px] xl:tracking-[0.06em] ${
                     active ? 'nav-link-active' : ''
                   }`}
                 >
@@ -193,22 +193,32 @@ export function SiteHeader() {
             })}
           </nav>
 
-          {/* Desktop right actions: phone + sage BOOK A FREE CONSULTATION button */}
-          <div className="hidden shrink-0 items-center gap-4 lg:flex xl:gap-5">
+          {/* Desktop right actions: 1024-1279px icon phone + compact CTA; >=1280px full phone + full CTA */}
+          <div className="hidden shrink-0 items-center gap-2.5 lg:flex xl:gap-5">
             <TrackedLink
               href={business.phones.guestRelationsHref}
               location="header"
               line="guest_relations"
-              className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap px-1 font-sans text-[14px] font-semibold tabular-nums text-forest transition-opacity duration-200 hover:opacity-75"
+              aria-label={`Call ${business.phones.guestRelations}`}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[2px] border border-forest/30 bg-stone text-forest transition-colors duration-200 hover:bg-linen xl:hidden"
+            >
+              <Phone className="h-4 w-4" aria-hidden="true" />
+            </TrackedLink>
+            <TrackedLink
+              href={business.phones.guestRelationsHref}
+              location="header"
+              line="guest_relations"
+              className="hidden min-h-[44px] min-w-[44px] shrink-0 items-center justify-center whitespace-nowrap px-1 font-sans text-[14px] font-semibold tabular-nums text-forest transition-opacity duration-200 hover:opacity-75 xl:inline-flex"
             >
               {business.phones.guestRelations}
             </TrackedLink>
             <TapButton
               type="button"
               onClick={() => openBookingChooser()}
-              className="btn-primary px-5 xl:px-[28px]"
+              className="btn-primary header-cta-btn"
             >
-              {navigation.ctaLabel}
+              <span className="xl:hidden">Book consultation</span>
+              <span className="hidden xl:inline">{navigation.ctaLabel}</span>
             </TapButton>
           </div>
 

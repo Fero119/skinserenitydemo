@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { useLocation, useOutlet } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useLocation, useNavigationType, useOutlet } from 'react-router-dom';
+import { useReducedMotion } from 'motion/react';
 import { navigation } from '../content/site';
 import { BookingChooser } from './BookingChooser';
 import { DemoBanner } from './DemoBanner';
@@ -9,70 +9,52 @@ import { SiteFooter } from './SiteFooter';
 import { SiteHeader } from './SiteHeader';
 
 export function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const navigationType = useNavigationType();
   const outlet = useOutlet();
   const prefersReducedMotion = useReducedMotion();
-  const isInitialRender = useRef(true);
 
-  const focusPageHeading = () => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const heading = document.querySelector<HTMLHeadingElement>('main h1');
-        if (heading) {
-          if (!heading.hasAttribute('tabindex')) {
-            heading.setAttribute('tabindex', '-1');
-          }
-          heading.focus({ preventScroll: true });
-        }
-      });
-    });
-  };
+  const routeKey = pathname + search;
+  const initialRouteRef = useRef(routeKey);
+  const hasNavigatedRef = useRef(false);
+
+  if (routeKey !== initialRouteRef.current) {
+    hasNavigatedRef.current = true;
+  }
 
   useEffect(() => {
-    if (isInitialRender.current) {
-      isInitialRender.current = false;
-      return;
+    if (routeKey !== initialRouteRef.current) {
+      hasNavigatedRef.current = true;
     }
+  }, [routeKey]);
 
-    if (prefersReducedMotion) {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
-      focusPageHeading();
-    }
-  }, [pathname, prefersReducedMotion]);
-
-  const handleExitComplete = () => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
-    focusPageHeading();
-  };
+  // Browser back/forward (POP) uses a simple 200ms fade; forward internal links swap cleanly beneath the sage ripple; reduced motion is instant
+  const usePopFade =
+    !prefersReducedMotion &&
+    hasNavigatedRef.current &&
+    navigationType === 'POP';
 
   return (
     <div className="relative flex min-h-screen flex-col bg-stone pb-[92px] text-charcoal md:pb-0">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:inline-flex focus:min-h-[48px] focus:items-center focus:rounded-[2px] focus:bg-forest focus:px-5 focus:py-2 focus:font-serif focus:text-[15px] focus:tracking-[0.06em] focus:uppercase focus:text-stone"
-      >
+      <a href="#main-content" className="skip-link">
         {navigation.skipToContentLabel}
       </a>
 
       <DemoBanner />
       <SiteHeader />
 
-      <main id="main-content" tabIndex={-1} className="relative flex-1 focus:outline-none">
-        {prefersReducedMotion ? (
-          <div key={pathname}>{outlet}</div>
-        ) : (
-          <AnimatePresence mode="wait" onExitComplete={handleExitComplete}>
-            <motion.div
-              key={pathname}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {outlet}
-            </motion.div>
-          </AnimatePresence>
-        )}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="relative flex-1 focus:outline-none"
+      >
+        <div
+          key={routeKey}
+          data-page-transition={usePopFade ? 'pop-fade' : 'direct'}
+          className={usePopFade ? 'page-pop-fade' : undefined}
+        >
+          {outlet}
+        </div>
       </main>
 
       <SiteFooter />

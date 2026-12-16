@@ -6,6 +6,10 @@ import type { ConsultationInterest } from '../context/BookingContext';
 import { trackEvent } from '../lib/analytics';
 import { TapButton } from './MotionPrimitives';
 import { TrackedLink } from './TrackedLink';
+import {
+  ConsultationSuccessMark,
+  TEXT_FADE_DELAY,
+} from './ConsultationSuccessMark';
 
 const INTEREST_OPTIONS: ConsultationInterest[] = [
   'Injectables & Fillers',
@@ -169,58 +173,55 @@ export function ConsultationRequestForm({
 
   if (step === 'success') {
     const methodText = contactMethod ? contactMethod.toLowerCase() : 'phone';
+    const isReduced = Boolean(prefersReducedMotion);
     return (
       <div className="py-4 text-center" role="status" aria-live="polite">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border border-forest/25 bg-stone">
-          <svg
-            viewBox="0 0 36 36"
-            className="h-8 w-8 text-forest"
-            fill="none"
-            aria-hidden="true"
-          >
-            <motion.path
-              d="M8 18.5L15 25.5L28 11.5"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              initial={{ pathLength: prefersReducedMotion ? 1 : 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{
-                duration: prefersReducedMotion ? 0 : 0.45,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-            />
-          </svg>
-        </div>
+        <ConsultationSuccessMark prefersReducedMotion={isReduced} />
 
-        <h3 className="mt-5 font-serif text-[28px] font-normal leading-tight text-forest">
-          Request received, {firstName.trim()}.
-        </h3>
+        <motion.div
+          data-success-copy
+          initial={isReduced ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            isReduced
+              ? { duration: 0 }
+              : {
+                  delay: TEXT_FADE_DELAY,
+                  duration: 0.42,
+                  ease: [0.22, 1, 0.36, 1],
+                }
+          }
+        >
+          <h3 className="mt-3 font-serif text-[28px] font-normal leading-tight text-forest">
+            Request received, {firstName.trim()}.
+          </h3>
 
-        <p className="mx-auto mt-3 max-w-[46ch] text-[16px] leading-[1.7] text-charcoal">
-          Our team will contact you by {methodText} to confirm your consultation
-          time. Need us sooner? Call{' '}
-          <TrackedLink
-            href={business.phones.guestRelationsHref}
-            location="consultation_success"
-            line="guest_relations"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4"
-          >
-            {business.phones.guestRelations}
-          </TrackedLink>
-          .
-        </p>
+          <p className="mx-auto mt-3 max-w-[46ch] text-[16px] leading-[1.7] text-charcoal">
+            Our team will contact you by {methodText} to confirm your
+            consultation time. Need us sooner? Call{' '}
+            <span className="whitespace-nowrap">
+              <TrackedLink
+                href={business.phones.guestRelationsHref}
+                location="consultation_success"
+                line="guest_relations"
+                className="inline-flex min-h-[44px] min-w-[44px] items-center font-semibold tabular-nums text-forest underline underline-offset-4"
+              >
+                {business.phones.guestRelations}
+              </TrackedLink>
+              .
+            </span>
+          </p>
 
-        <p className="mt-4 text-[14px] text-forest">
-          (Demo: nothing was sent.)
-        </p>
+          <p className="mt-4 text-[14px] text-forest">
+            (Demo: nothing was sent.)
+          </p>
 
-        <div className="mt-7 flex justify-center">
-          <TapButton type="button" onClick={onClose} className="btn-secondary">
-            Close
-          </TapButton>
-        </div>
+          <div className="mt-7 flex justify-center">
+            <TapButton type="button" onClick={onClose} className="btn-secondary">
+              Close
+            </TapButton>
+          </div>
+        </motion.div>
       </div>
     );
   }
